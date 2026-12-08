@@ -202,3 +202,35 @@ async def test_test_send_still_skips_suppressed_staff_address(staff_client, db_s
     r = await admin.post(f"{A}/announcements/{a.id}/test")
     assert r.status_code == 200 and outbox.outbox == []
     assert EmailPreference  # imported for clarity
+
+
+async def test_concurrent_runs_never_double_send(real_sessionmaker, outbox):
+    import asyncio
+
+    from src.announcements.service import run_announcement
+
+    emails = [f"u{i}@example.com" for i in range(6)]
+    aid = await _setup_sending(real_sessionmaker, emails)
+
+    class Slow:
+        async def deliver(self, msg):
+            await asyncio.sleep(0.02)
+            return await outbox.deliver(msg)
+
+    await asyncio.gather(
+        run_announcement(aid, real_sessionmaker, Slow()),
+        run_announcement(aid, real_sessionmaker, Slow()),
+    )
+    assert sorted(m.to for m in outbox.outbox) == sorted(emails)
+    async with real_sessionmaker() as s:
+        rows = (await s.scalars(select(EmailLog))).all()
+        assert len(rows) == 6 and all(r.status == EmailStatus.sent for r in rows)
+
+
+async def test_whitespace_only_rejected(staff_client, db_session):
+    admin = await staff_client(Role.admin)
+    for body in ({"subject": "   ", "body_text": "x"}, {"subject": "s", "body_text": " \n\t "}):
+        assert (await admin.post(f"{A}/announcements", json=body)).status_code == 422
+    a = await make_draft(db_session, admin.staff_user)
+    for body in ({"subject": "  "}, {"body_text": "\n  \n"}):
+        assert (await admin.patch(f"{A}/announcements/{a.id}", json=body)).status_code == 422

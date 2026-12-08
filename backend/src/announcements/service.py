@@ -74,8 +74,15 @@ async def run_announcement(
 
         async def send_one(log_id: uuid.UUID) -> None:
             try:
-                row = await db.get(EmailLog, log_id, populate_existing=True)
-                if row is None or row.status != EmailStatus.queued:
+                # Claim the row; a concurrent run holding it (or already done) means skip.
+                row = await db.scalar(
+                    select(EmailLog)
+                    .where(EmailLog.id == log_id, EmailLog.status == EmailStatus.queued)
+                    .with_for_update(skip_locked=True)
+                    .execution_options(populate_existing=True)
+                )
+                if row is None:
+                    await db.rollback()
                     return
                 await send_email(db, sender, to=row.email, template="announcement", context=ctx, log_row=row)
             except Exception:

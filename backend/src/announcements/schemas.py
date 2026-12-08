@@ -7,11 +7,16 @@ def _single_line(v: str | None) -> str | None:
     return v
 
 
+def _strip(v):
+    return v.strip() if isinstance(v, str) else v
+
+
 class AnnouncementIn(BaseModel):
     subject: str = Field(min_length=1, max_length=120)
     body_text: str = Field(min_length=1, max_length=5000)
 
     _line = field_validator("subject")(_single_line)
+    _strip = field_validator("subject", "body_text", mode="before")(_strip)
 
 
 class AnnouncementPatch(BaseModel):
@@ -19,6 +24,7 @@ class AnnouncementPatch(BaseModel):
     body_text: str | None = Field(default=None, min_length=1, max_length=5000)
 
     _line = field_validator("subject")(_single_line)
+    _strip = field_validator("subject", "body_text", mode="before")(_strip)
 
 
 class SendIn(BaseModel):
