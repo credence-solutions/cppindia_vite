@@ -81,5 +81,9 @@ export default defineConfig({
   server: {
     port: 5173,
     open: true,
+    // Same-origin /api in dev so the session cookie works without CORS.
+    proxy: {
+      '/api': { target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000', xfwd: true },
+    },
   },
 })

@@ -49,3 +49,8 @@ test('the real router yields every static page', () => {
   }
   assert.ok(!paths.some((p) => p.startsWith('/') || p.includes(':')))
 })
+
+test('dashboard routes never become static pages', () => {
+  const paths = staticRoutePaths(readFileSync(new URL('../src/router/index.js', import.meta.url), 'utf8'))
+  for (const p of ['login', 'totp', 'proposals', 'staff']) assert.ok(!paths.includes(p))
+})

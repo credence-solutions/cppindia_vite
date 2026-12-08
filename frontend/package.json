@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs --fix --ignore-path .gitignore",
     "format": "prettier --write src/",
-    "test": "node --test \"src/**/*.test.js\" \"scripts/**/*.test.js\""
+    "test": "node --test \"src/**/*.test.js\" \"scripts/**/*.test.js\" && npm run test:tz",
+    "test:tz": "TZ=America/New_York node --test src/utils/ist.test.js"
   },
   "dependencies": {
     "gsap": "^3.12.5",

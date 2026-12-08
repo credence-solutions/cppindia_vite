@@ -3,6 +3,9 @@
 // =============================================================================
 import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '@/components/layout/DefaultLayout.vue'
+import dashboardRoutes from './dashboardRoutes.js'
+import { dashboardGuard } from './dashboardGuard.js'
+import { useAuthStore } from '@/stores/auth'
 
 // -----------------------------------------------------------------------------
 // Legacy URLs from the old Jekyll site (cppindia.co.in). GitHub Pages serves
@@ -55,6 +58,7 @@ const legacyRoutes = [
 
 const routes = [
   ...legacyRoutes,
+  ...dashboardRoutes,
   {
     path: '/',
     component: DefaultLayout,
@@ -363,6 +367,14 @@ router.afterEach((to) => {
     }
     meta.content = description
   }
+})
+
+// Only dashboard routes are gated; public pages never touch the auth store.
+router.beforeEach(async (to) => {
+  if (!to.matched.some((r) => r.meta.requiresStaff || r.meta.public)) return true
+  const auth = useAuthStore()
+  if (!auth.loaded) await auth.loadMe()
+  return dashboardGuard(to, auth)
 })
 
 export default router
