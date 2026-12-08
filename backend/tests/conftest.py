@@ -3,24 +3,105 @@ import os
 _DEFAULTS = {
     "ENVIRONMENT": "test",
     "COOKIE_SECURE": "false",
-    "DATABASE_URL": "postgresql+psycopg://x:x@localhost/x",
+    "DATABASE_URL": "postgresql+psycopg://cppindia:cppindia@localhost:5432/cppindia",
     "SESSION_SECRET": "test-session-secret",
     "UNSUBSCRIBE_SECRET": "test-unsubscribe-secret",
     "TOTP_ENCRYPTION_KEY": "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
     "SITE_BASE_URL": "http://localhost:5173",
     "API_BASE_URL": "http://localhost:5173",
 }
+os.environ["ENVIRONMENT"] = "test"  # the dev container env must not leak into tests
 for _k, _v in _DEFAULTS.items():
     os.environ.setdefault(_k, _v)
 
+from pathlib import Path  # noqa: E402
+
 import httpx  # noqa: E402
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.engine import make_url  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
+from sqlalchemy.pool import NullPool  # noqa: E402
 
+from src.common.models import Base  # noqa: E402
+from src.database import get_db  # noqa: E402
 from src.main import app  # noqa: E402
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+def _test_database_url() -> str:
+    url = os.environ.get("TEST_DATABASE_URL")
+    if url:
+        return url
+    return make_url(os.environ["DATABASE_URL"]).set(database="cppindia_test").render_as_string(
+        hide_password=False
+    )
+
+
+TEST_DATABASE_URL = _test_database_url()
 
 
 @pytest.fixture
-async def client():
+def alembic_config() -> Config:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", TEST_DATABASE_URL.replace("%", "%%"))
+    return cfg
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _migrated_test_db():
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", TEST_DATABASE_URL.replace("%", "%%"))
+    command.upgrade(cfg, "head")
+
+
+@pytest.fixture
+async def db_engine():
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def db_session(db_engine):
+    """Session bound to an outer transaction that is always rolled back."""
+    async with db_engine.connect() as conn:
+        trans = await conn.begin()
+        session = AsyncSession(
+            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await trans.rollback()
+
+
+@pytest.fixture
+async def real_sessionmaker(db_engine):
+    """Unwrapped sessions that really commit; all tables are truncated afterwards."""
+    yield async_sessionmaker(db_engine, expire_on_commit=False)
+    tables = [t.name for t in Base.metadata.sorted_tables if t.name != "alembic_version"]
+    if tables:
+        names = ", ".join(f'"{n}"' for n in tables)
+        async with db_engine.begin() as conn:
+            await conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+async def client(db_session):
+    async def _override():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+    finally:
+        app.dependency_overrides.pop(get_db, None)
