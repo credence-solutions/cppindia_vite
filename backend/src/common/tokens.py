@@ -43,7 +43,7 @@ def unsign_value(token: str, *, secret: str, salt: str, now: int | None = None) 
         value = _unb64(value_b64).decode()
     except (binascii.Error, UnicodeDecodeError, ValueError):
         return None
-    if not hmac.compare_digest(mac, _mac(secret, salt, value, exp)):
+    if not hmac.compare_digest(mac.encode(), _mac(secret, salt, value, exp).encode()):
         return None
     if exp:
         try:

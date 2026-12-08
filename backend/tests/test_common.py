@@ -7,7 +7,7 @@ from src.common.csv_safe import escape_cell, to_csv
 from src.common.errors import APIError, install_error_handlers
 from src.common.forms import check_form_guard
 from src.common.links import find_disallowed_links, is_allowed_url
-from src.common.rate_limit import RateLimiter, check_address_limit, limiter, rate_limit
+from src.common.rate_limit import RateLimiter, check_address_limit, rate_limit
 from src.common.request import client_ip
 from src.common.text import clean_name, greeting_name, mask_email, normalize_email
 from src.common.tokens import hash_token, new_token, sign_value, unsign_value
@@ -154,4 +154,52 @@ async def test_rate_limit_dependency_returns_429():
         r = await c.get("/x")
     assert r.status_code == 429
     assert r.json()["error"]["code"] == "RATE_LIMITED"
-    assert limiter is not None
+
+
+def test_unsign_value_non_ascii_mac_returns_none():
+    assert unsign_value("YQ..é", secret="s", salt="x") is None
+    assert unsign_value("YQ.5.é", secret="s", salt="x") is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.com\\.zoom.us/",
+        "https://zoom.us\\@evil.com/",
+        "https://zoom.us/a b",
+        "https://zoom.us/\x00",
+        "https://zoom.us\t.evil.com/",
+        "https://zoom_us.zoom.us/",
+        "https://zoom.us:99999/",
+    ],
+)
+def test_is_allowed_url_rejects_smuggling(url):
+    assert is_allowed_url(url, ["zoom.us"]) is False
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["click:https://evil.example", "(https://evil.example)", "x:www.evil.example", "go http://a"],
+)
+def test_clean_name_removes_unanchored_links(raw):
+    assert clean_name(raw) in ("", "go")
+
+
+def test_clean_name_keeps_zwj_zwnj_but_strips_bidi():
+    assert clean_name("क्\u200dष") == "क्\u200dष"
+    assert clean_name("क्\u200cष") == "क्\u200cष"
+    assert clean_name("a\u202eb\u200bc") == "abc"
+
+
+def test_check_address_limit_normalizes_email():
+    assert [check_address_limit(e) for e in ["A@b.com", " a@B.com ", "a@b.com", "a@b.com"]] == [
+        True, True, True, False,
+    ]
+
+
+def test_rate_limiter_removes_expired_keys():
+    rl = RateLimiter()
+    rl.hit("old", 2, 10, now=0)
+    rl.hit("new", 2, 10, now=1000)
+    assert "old" not in rl._hits
+    assert "new" in rl._hits
