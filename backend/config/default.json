@@ -1,0 +1,14 @@
+{
+  "rate_limits": {
+    "form_submit": {"limit": 5, "window_seconds": 600},
+    "verify_email_per_address": {"limit": 3, "window_seconds": 3600},
+    "token_endpoints": {"limit": 20, "window_seconds": 600},
+    "login_per_ip": {"limit": 10, "window_seconds": 900}
+  },
+  "auth": {"session_hours": 12, "max_failed_logins": 5, "lockout_minutes": 15, "login_challenge_seconds": 300, "min_password_length": 12},
+  "tokens": {"verify_hours": 24, "invite_hours": 72, "reset_hours": 1, "withdraw_default_days": 365},
+  "forms": {"min_fill_seconds": 3},
+  "retention": {"pending_hours": 48, "registration_months": 12},
+  "announcements": {"batch_size": 50, "batch_pause_seconds": 2},
+  "links": {"allowed_domains": ["cppindia.co.in", "discord.gg", "discord.com", "youtube.com", "youtu.be", "zoom.us", "meet.google.com", "github.com", "linkedin.com"]}
+}
