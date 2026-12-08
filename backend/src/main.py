@@ -6,6 +6,7 @@ from src.auth.staff_router import router as staff_router
 from src.common.errors import install_error_handlers
 from src.common.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from src.email.router_admin import router as email_admin_router
+from src.email.router_public import router as email_public_router
 
 
 def create_app() -> FastAPI:
@@ -15,6 +16,7 @@ def create_app() -> FastAPI:
     app.include_router(staff_router)
     app.include_router(audit_router)
     app.include_router(email_admin_router)
+    app.include_router(email_public_router)
 
     @app.get("/api/v1/health")
     async def health():
