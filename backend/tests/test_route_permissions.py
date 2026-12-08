@@ -37,6 +37,12 @@ MATRIX: list[tuple[str, str, int]] = [
     ("GET", "/api/v1/admin/events/some-event/registrations.csv", 403),
     ("POST", "/api/v1/admin/events/some-event/reminder", 403),
     ("POST", "/api/v1/admin/events/some-event/notify-change", 403),
+    ("GET", "/api/v1/admin/announcements", 403),
+    ("POST", "/api/v1/admin/announcements", 403),
+    ("GET", f"/api/v1/admin/announcements/{_ID}", 403),
+    ("PATCH", f"/api/v1/admin/announcements/{_ID}", 403),
+    ("POST", f"/api/v1/admin/announcements/{_ID}/test", 403),
+    ("POST", f"/api/v1/admin/announcements/{_ID}/send", 403),
 ]
 
 

@@ -1,0 +1,4 @@
+{% extends "_base.txt" %}
+{% block subject %}{{ subject }}{% endblock %}
+{% block body %}{{ body_text }}
+{% endblock %}

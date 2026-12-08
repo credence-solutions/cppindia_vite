@@ -1,4 +1,11 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
+
+from src.announcements.router import router as announcements_router
+from src.announcements.service import resume_announcements
+from src.settings import get_settings
 
 from src.audit.router import router as audit_router
 from src.auth.router import router as auth_router
@@ -16,8 +23,23 @@ from src.email.router_public import router as email_public_router
 from src.public.verify import router as verify_router
 
 
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if get_settings().environment != "test":
+        try:
+            await resume_announcements()
+        except Exception:
+            logger.exception("could not resume announcements; continuing startup")
+    yield
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="CppIndia API", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="CppIndia API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+    )
     install_error_handlers(app)
     app.include_router(auth_router)
     app.include_router(staff_router)
@@ -28,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(cfp_admin_router)
     app.include_router(registration_public_router)
     app.include_router(events_admin_router)
+    app.include_router(announcements_router)
     app.include_router(verify_router)
 
     @app.get("/api/v1/health")

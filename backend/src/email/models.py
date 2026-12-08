@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import Boolean, DateTime, Enum, Index, Text
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Text
 from sqlalchemy.orm import Mapped, mapped_column
 import uuid
 
@@ -59,5 +59,7 @@ class EmailLog(UUIDPKMixin, TimestampMixin, Base):
     provider_message_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[EmailStatus] = mapped_column(Enum(EmailStatus, name="email_status"))
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # No FK yet: the announcements table arrives later, which adds the constraint.
-    announcement_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    announcement_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("announcements.id", ondelete="SET NULL", name="fk_email_log_announcement_id"), nullable=True
+    )
+from src.announcements import models as _announcements_models  # noqa: E402,F401  (FK target of email_log)
