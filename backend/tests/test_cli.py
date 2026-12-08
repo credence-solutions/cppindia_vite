@@ -1,0 +1,36 @@
+import pytest
+from sqlalchemy import select
+
+from src import cli
+from src.auth.models import StaffUser
+from src.auth.permissions import Role
+from src.email.sender import MemoryEmailSender
+
+
+@pytest.fixture(autouse=True)
+def _memory_sender(monkeypatch):
+    sender = MemoryEmailSender()
+    monkeypatch.setattr(cli, "get_email_sender", lambda: sender)
+    return sender
+
+
+async def test_cli_create_admin_prints_invite(capsys, real_sessionmaker, _memory_sender):
+    import asyncio
+
+    code = await asyncio.to_thread(cli.main, ["create-admin", "--email", "Boss@x.in", "--name", "Boss"])
+    out = capsys.readouterr().out
+    assert code == 0 and "/dashboard/accept-invite?t=" in out
+    assert len(_memory_sender.outbox) == 1
+    async with real_sessionmaker() as s:
+        u = await s.scalar(select(StaffUser).where(StaffUser.email == "boss@x.in"))
+        assert u.role == Role.admin and u.password_hash is None
+
+
+async def test_cli_create_admin_existing_email_exits_1(capsys, real_sessionmaker):
+    import asyncio
+
+    argv = ["create-admin", "--email", "boss@x.in", "--name", "Boss"]
+    assert await asyncio.to_thread(cli.main, argv) == 0
+    capsys.readouterr()
+    assert await asyncio.to_thread(cli.main, argv) == 1
+    assert "already exists" in capsys.readouterr().err
