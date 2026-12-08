@@ -38,7 +38,8 @@ services:
       context: ../backend
     restart: unless-stopped
     env_file:
-      - ../backend/.env
+      - path: ../backend/.env
+        required: false
     volumes:
       - ../backend:/app
     ports:

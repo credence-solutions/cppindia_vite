@@ -9,3 +9,9 @@ async def test_db_session_round_trip(db_session):
 def test_alembic_head_and_base(alembic_config):
     command.downgrade(alembic_config, "base")
     command.upgrade(alembic_config, "head")
+
+
+def test_app_engine_targets_test_database():
+    from src.database import engine
+
+    assert engine.url.database.endswith("_test")
