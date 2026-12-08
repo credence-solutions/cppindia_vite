@@ -1,0 +1,8 @@
+{% extends "_base.txt" %}
+{% block subject %}Confirm your CppIndia talk proposal{% endblock %}
+{% block body %}Please confirm your talk proposal for {{ cfp_title }} by opening this link:
+
+{{ link }}
+
+If you did not submit a proposal, you can ignore this email.
+{% endblock %}

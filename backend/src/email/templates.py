@@ -6,6 +6,8 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, StrictUndefined,
 TEMPLATES: dict[str, Literal["required", "optional"]] = {
     "staff_invite": "required",
     "password_reset": "required",
+    "verify_proposal": "required",
+    "proposal_received": "required",
 }
 # Staff mail is delivered even to suppressed addresses.
 STAFF_TEMPLATES = {"staff_invite", "password_reset"}

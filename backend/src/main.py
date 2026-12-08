@@ -3,10 +3,13 @@ from fastapi import FastAPI
 from src.audit.router import router as audit_router
 from src.auth.router import router as auth_router
 from src.auth.staff_router import router as staff_router
+from src.cfp import service as _cfp_service  # noqa: F401  (registers verifiers)
+from src.cfp.router_public import router as cfp_public_router
 from src.common.errors import install_error_handlers
 from src.common.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from src.email.router_admin import router as email_admin_router
 from src.email.router_public import router as email_public_router
+from src.public.verify import router as verify_router
 
 
 def create_app() -> FastAPI:
@@ -17,6 +20,8 @@ def create_app() -> FastAPI:
     app.include_router(audit_router)
     app.include_router(email_admin_router)
     app.include_router(email_public_router)
+    app.include_router(cfp_public_router)
+    app.include_router(verify_router)
 
     @app.get("/api/v1/health")
     async def health():

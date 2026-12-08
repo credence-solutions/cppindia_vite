@@ -12,6 +12,7 @@ from src.audit import models as _audit_models  # noqa: E402,F401
 from src.tokens import models as _tokens_models  # noqa: E402,F401
 from src.email import models as _email_models  # noqa: E402,F401
 from src.auth import models as _auth_models  # noqa: E402,F401
+from src.cfp import models as _cfp_models  # noqa: E402,F401
 
 target_metadata = Base.metadata
 

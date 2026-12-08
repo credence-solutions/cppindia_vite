@@ -1,0 +1,10 @@
+{% extends "_base.txt" %}
+{% block subject %}We received your CppIndia talk proposal{% endblock %}
+{% block body %}Hi {{ name }},
+
+Thanks for submitting "{{ proposal_title }}". Our team will review it and be in touch.
+
+If you need to withdraw your proposal, use this link:
+
+{{ withdraw_link }}
+{% endblock %}
