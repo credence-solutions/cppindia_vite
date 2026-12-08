@@ -1,0 +1,8 @@
+{% extends "_base.txt" %}
+{% block subject %}Cancelled: {{ event_title }}{% endblock %}
+{% block body %}Hi {{ name }},
+
+We're sorry to let you know that {{ event_title }} has been cancelled. Your registration no longer applies.
+
+Thank you for your interest, and we hope to see you at a future CppIndia event.
+{% endblock %}

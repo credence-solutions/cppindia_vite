@@ -13,6 +13,9 @@ TEMPLATES: dict[str, Literal["required", "optional"]] = {
     "verify_registration": "required",
     "already_registered": "required",
     "registration_confirmed": "required",
+    "event_reminder": "required",
+    "event_updated": "required",
+    "event_cancelled": "required",
 }
 # Staff mail is delivered even to suppressed addresses.
 STAFF_TEMPLATES = {"staff_invite", "password_reset"}

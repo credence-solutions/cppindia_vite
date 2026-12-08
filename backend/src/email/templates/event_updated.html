@@ -1,0 +1,8 @@
+{% extends "_base.html" %}
+{% block body %}
+<p>Hi {{ name }},</p>
+<p>The details for {{ event_title }} have been updated.</p>
+<p>When: {{ starts_at_ist }}<br>Where: {{ location_text }}</p>
+<p>If the new details don't work for you, please <a href="{{ cancel_link }}">cancel your registration</a> so someone else can have your seat.</p>
+<p>Or copy this address into your browser: {{ cancel_link }}</p>
+{% endblock %}

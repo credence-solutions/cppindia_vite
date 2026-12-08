@@ -9,7 +9,7 @@ from src.common.errors import APIError
 from src.common.rate_limit import check_address_limit
 from src.common.text import greeting_name
 from src.config import get_config
-from src.email.models import ChangedVia
+from src.email.models import ChangedVia, EmailLog
 from src.email.sender import Attachment, EmailSender
 from src.email.service import send_email, set_preference
 from src.events.models import Event
@@ -163,6 +163,29 @@ async def submit_registration(
         )
 
 
+async def send_registration_confirmed(
+    db: AsyncSession, sender: EmailSender, reg: Registration, event: Event, raw_cancel_token: str
+) -> EmailLog:
+    """Send the confirmation mail (with .ics). Call after the business commit."""
+    ics = build_ics(event, f"{reg.id}@cppindia.co.in")
+    return await send_email(
+        db,
+        sender,
+        to=reg.email,
+        template="registration_confirmed",
+        context={
+            "name": greeting_name(reg.name),
+            "event_title": event.title,
+            "starts_at_ist": format_ist(event.starts_at),
+            "location_text": event.location_text,
+            "cancel_link": f"{_site()}/cancel?t={raw_cancel_token}",
+        },
+        related_type="registration",
+        related_id=str(reg.id),
+        attachments=[Attachment("cppindia-event.ics", ics, "text/calendar")],
+    )
+
+
 async def confirm_registration(
     db: AsyncSession, sender: EmailSender, token: EmailToken, first_use: bool
 ) -> dict:
@@ -193,23 +216,7 @@ async def confirm_registration(
         await set_preference(db, reg.email, via=ChangedVia.form, opt_in=True)
     raw = await _issue_cancel_token(db, reg, event)
     await db.commit()
-    ics = build_ics(event, f"{reg.id}@cppindia.co.in")
-    await send_email(
-        db,
-        sender,
-        to=reg.email,
-        template="registration_confirmed",
-        context={
-            "name": greeting_name(reg.name),
-            "event_title": event.title,
-            "starts_at_ist": format_ist(event.starts_at),
-            "location_text": event.location_text,
-            "cancel_link": f"{_site()}/cancel?t={raw}",
-        },
-        related_type="registration",
-        related_id=str(reg.id),
-        attachments=[Attachment("cppindia-event.ics", ics, "text/calendar")],
-    )
+    await send_registration_confirmed(db, sender, reg, event, raw)
     return {"kind": "registration", "result": "confirmed"}
 
 

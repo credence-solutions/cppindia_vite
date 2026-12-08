@@ -6,6 +6,7 @@ from src.auth.staff_router import router as staff_router
 from src.cfp import service as _cfp_service  # noqa: F401  (registers verifiers)
 from src.cfp.router_public import router as cfp_public_router
 from src.cfp.router_admin import router as cfp_admin_router
+from src.events.router_admin import router as events_admin_router
 from src.registrations import service as _registration_service  # noqa: F401  (registers verifiers)
 from src.registrations.router_public import router as registration_public_router
 from src.common.errors import install_error_handlers
@@ -26,6 +27,7 @@ def create_app() -> FastAPI:
     app.include_router(cfp_public_router)
     app.include_router(cfp_admin_router)
     app.include_router(registration_public_router)
+    app.include_router(events_admin_router)
     app.include_router(verify_router)
 
     @app.get("/api/v1/health")
