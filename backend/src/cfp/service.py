@@ -16,7 +16,7 @@ from src.email.service import send_email, set_preference
 from src.public.verify import register_verifier
 from src.settings import get_settings
 from src.tokens.models import EmailToken, TokenPurpose
-from src.tokens.service import issue_token, use_token
+from src.tokens.service import invalidate_tokens, issue_token, use_token
 
 WITHDRAWABLE = (
     ProposalStatus.submitted,
@@ -112,6 +112,19 @@ async def submit_proposal(
         )
 
 
+async def issue_withdraw_token(db: AsyncSession, proposal: Proposal, call: CfpCall) -> str:
+    """Replace any unused withdraw tokens with a fresh one; the caller commits."""
+    await invalidate_tokens(db, target_id=proposal.id, purpose=TokenPurpose.withdraw_proposal)
+    days = get_config().get("tokens.withdraw_default_days")
+    return await issue_token(
+        db,
+        purpose=TokenPurpose.withdraw_proposal,
+        target_id=proposal.id,
+        email=proposal.email,
+        expires_at=call.closes_at or _now() + timedelta(days=days),
+    )
+
+
 async def confirm_proposal(
     db: AsyncSession, sender: EmailSender, token: EmailToken, first_use: bool
 ) -> dict:
@@ -132,14 +145,7 @@ async def confirm_proposal(
     proposal.status = ProposalStatus.submitted
     if proposal.announcements_opt_in_requested:
         await set_preference(db, proposal.email, via=ChangedVia.form, opt_in=True)
-    days = get_config().get("tokens.withdraw_default_days")
-    raw = await issue_token(
-        db,
-        purpose=TokenPurpose.withdraw_proposal,
-        target_id=proposal.id,
-        email=proposal.email,
-        expires_at=call.closes_at or _now() + timedelta(days=days),
-    )
+    raw = await issue_withdraw_token(db, proposal, call)
     await db.commit()
     await send_email(
         db,

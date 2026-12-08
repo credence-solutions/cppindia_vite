@@ -1,0 +1,10 @@
+{% extends "_base.txt" %}
+{% block subject %}Your CppIndia talk proposal was accepted{% endblock %}
+{% block body %}Hi {{ name }},
+
+Great news: your proposal "{{ proposal_title }}" has been accepted for CppIndia.
+
+Our team will be in touch by email about scheduling.
+
+Thank you for sharing your work with the community.
+{% endblock %}

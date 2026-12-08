@@ -8,6 +8,8 @@ TEMPLATES: dict[str, Literal["required", "optional"]] = {
     "password_reset": "required",
     "verify_proposal": "required",
     "proposal_received": "required",
+    "proposal_accepted": "required",
+    "proposal_rejected": "required",
 }
 # Staff mail is delivered even to suppressed addresses.
 STAFF_TEMPLATES = {"staff_invite", "password_reset"}

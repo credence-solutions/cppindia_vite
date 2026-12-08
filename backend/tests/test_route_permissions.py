@@ -23,6 +23,14 @@ MATRIX: list[tuple[str, str, int]] = [
     ("POST", "/api/v1/admin/email-preferences/suppress", 403),
     ("GET", "/api/v1/admin/email-log?related_type=proposal&related_id=x", 200),
     ("POST", f"/api/v1/admin/email-log/{_ID}/resend", 404),
+    ("GET", "/api/v1/admin/cfp", 403),
+    ("POST", "/api/v1/admin/cfp", 403),
+    ("PATCH", "/api/v1/admin/cfp/some-slug", 403),
+    ("GET", "/api/v1/admin/proposals", 200),
+    ("GET", f"/api/v1/admin/proposals/{_ID}", 404),
+    ("POST", f"/api/v1/admin/proposals/{_ID}/notes", 422),
+    ("PATCH", f"/api/v1/admin/proposals/{_ID}", 403),
+    ("POST", "/api/v1/admin/proposals/notify", 403),
 ]
 
 

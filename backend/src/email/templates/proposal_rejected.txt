@@ -1,0 +1,8 @@
+{% extends "_base.txt" %}
+{% block subject %}About your CppIndia talk proposal{% endblock %}
+{% block body %}Hi {{ name }},
+
+Thank you for submitting "{{ proposal_title }}" to CppIndia. We had many good proposals and, sadly, we couldn't include yours this time.
+
+We really appreciate the effort you put in, and we'd love to see you submit again in the future.
+{% endblock %}
