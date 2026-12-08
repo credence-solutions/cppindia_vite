@@ -140,6 +140,16 @@ async def test_time_changed_flag(staff_client, db_session):
     assert r.json()["time_changed"] is True
 
 
+async def test_registration_only_change_is_not_time_change(staff_client, db_session):
+    ev = await make_event(db_session)
+    admin = await staff_client(Role.admin)
+    r = await admin.put(
+        f"{A}/events/{ev.id}",
+        json=_body(registration_opens_at="2027-01-01T00:00:00Z", registration_closes_at="2027-01-10T00:00:00Z", capacity=10),
+    )
+    assert r.status_code == 200 and r.json()["time_changed"] is False
+
+
 async def test_csv_escapes_formulas_and_is_audited(staff_client, db_session):
     ev = await make_event(db_session)
     await make_reg(db_session, ev, "a@example.com", organisation='=HYPERLINK("x")', name="+cmd")
@@ -285,3 +295,25 @@ async def test_resend_reminder_only_if_confirmed(staff_client, db_session, outbo
     assert r.status_code == 200 and outbox.outbox[0].subject.startswith("Reminder:")
     r = await admin.post(f"{A}/email-log/{logs[1].id}/resend")
     assert r.status_code == 409 and r.json()["error"]["code"] == "NOT_RESENDABLE"
+
+
+async def test_cancelled_notice_closes_registration(staff_client, db_session, outbox, shared_session):
+    from tests.test_registration_public import reg_payload, reg_url
+
+    ev = await make_event(db_session, starts_at=datetime(2099, 1, 1, tzinfo=timezone.utc), ends_at=datetime(2099, 1, 1, 2, tzinfo=timezone.utc))
+    await make_reg(db_session, ev, "a@example.com")
+    admin = await staff_client(Role.admin)
+    pub = "/api/v1/public"
+    assert (await admin.get(f"{pub}/events/{ev.id}/registration")).json()["status"] == "open"
+
+    r = await admin.post(f"{A}/events/{ev.id}/notify-change", json={"kind": "updated", "expected_recipients": 1})
+    assert r.status_code == 202
+    assert (await admin.get(f"{pub}/events/{ev.id}/registration")).json()["status"] == "open"
+
+    r = await admin.post(f"{A}/events/{ev.id}/notify-change", json={"kind": "cancelled", "expected_recipients": 1})
+    assert r.status_code == 202
+    assert (await admin.get(f"{pub}/events/{ev.id}/registration")).json()["status"] == "closed"
+    r = await admin.post(reg_url(ev), json=reg_payload(email="new@example.com"))
+    assert r.status_code == 409 and r.json()["error"]["code"] == "REGISTRATION_NOT_OPEN"
+    audits = (await db_session.scalars(select(AuditLog).where(AuditLog.action == "event.notify_change"))).all()
+    assert any(a.details.get("registration_disabled") is True for a in audits)

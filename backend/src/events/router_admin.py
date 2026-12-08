@@ -297,13 +297,16 @@ async def _schedule(
     sender: EmailSender,
     background: BackgroundTasks,
 ) -> dict:
-    await _get_event(db, event_id)
+    event = await _get_event(db, event_id)
     live = await confirmed_count(db, event_id)
     if expected != live:
         raise APIError(
             409, "RECIPIENTS_CHANGED",
             f"The number of confirmed registrations is now {live}; please review and try again.",
         )
+    if kind == "cancelled":
+        event.registration_enabled = False
+        details = {**details, "registration_disabled": True}
     await record_audit(
         db, action=action, staff_user_id=staff.id, target_type="event", target_id=event_id,
         details={**details, "recipients": live}, ip=client_ip(request),
