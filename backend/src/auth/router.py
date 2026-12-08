@@ -181,9 +181,11 @@ async def login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_
         verify_password(body.password, _DUMMY_HASH)
         await _fail(db, None, "unknown_email", request, bad)
     assert user is not None
-    if _locked(user):
-        await _fail(db, user, "locked", request, _locked_error())
     ok = verify_password(body.password, user.password_hash or _DUMMY_HASH) and user.password_hash is not None
+    if _locked(user):
+        # Only someone who knows the password learns the account is locked; others
+        # see the generic 401 (and do not extend the lock).
+        await _fail(db, user, "locked", request, _locked_error() if ok else bad)
     if not ok:
         await _fail(db, user, "bad_password", request, bad, count=True)
     if not user.is_active:

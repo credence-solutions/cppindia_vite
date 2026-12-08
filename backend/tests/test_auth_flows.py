@@ -254,3 +254,19 @@ async def test_reset_token_cannot_be_used_as_invite(client, db_session, outbox):
     await client.post(f"{A}/password-reset/request", json={"email": "a@x.in"})
     r = await client.post(f"{A}/invite/start", json={"token": _reset_token(outbox)})
     assert r.status_code == 400
+
+
+async def test_locked_account_wrong_password_looks_like_unknown_email(client, db_session):
+    user, _ = await make_staff(db_session, Role.admin, email="a@x.in")
+    for _ in range(5):
+        await _login(client, "a@x.in", "bad password here")
+    await db_session.refresh(user)
+    before = user.failed_logins
+    unknown = await _login(client, "nobody@x.in")
+    locked_wrong = await _login(client, "a@x.in", "bad password here")
+    assert locked_wrong.status_code == unknown.status_code == 401
+    assert locked_wrong.json() == unknown.json()
+    assert locked_wrong.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    await db_session.refresh(user)
+    assert user.failed_logins == before
+    assert (await _audits(db_session, "login.failed"))[-1].details["reason"] == "locked"
