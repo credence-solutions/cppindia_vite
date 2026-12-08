@@ -4,7 +4,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DefaultLayout from '@/components/layout/DefaultLayout.vue'
 import dashboardRoutes from './dashboardRoutes.js'
-import { dashboardGuard } from './dashboardGuard.js'
+import { dashboardGuard, loadFailureRedirect } from './dashboardGuard.js'
 import { useAuthStore } from '@/stores/auth'
 
 // -----------------------------------------------------------------------------
@@ -407,7 +407,14 @@ router.afterEach((to) => {
 router.beforeEach(async (to) => {
   if (!to.matched.some((r) => r.meta.requiresStaff || r.meta.public)) return true
   const auth = useAuthStore()
-  if (!auth.loaded) await auth.loadMe()
+  if (!auth.loaded) {
+    try {
+      await auth.loadMe()
+    } catch {
+      auth.loaded = false // retry on the next navigation
+      return loadFailureRedirect(to)
+    }
+  }
   return dashboardGuard(to, auth)
 })
 
