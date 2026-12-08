@@ -100,3 +100,10 @@ async def test_resend_only_failed_rows_with_registered_resender(staff_client, ou
     assert [m.to for m in outbox.outbox] == ["who@x.in"]
     audit = (await db_session.scalars(select(AuditLog).where(AuditLog.action == "email.resend"))).all()
     assert len(audit) == 1
+
+
+@pytest.mark.parametrize("bad", ["", "   ", "not-an-email"])
+async def test_suppress_rejects_invalid_email(staff_client, bad):
+    admin = await staff_client(Role.admin)
+    r = await admin.post(f"{A}/email-preferences/suppress", json={"email": bad})
+    assert r.status_code == 422

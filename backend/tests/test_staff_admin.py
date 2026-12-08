@@ -190,3 +190,31 @@ async def test_audit_requires_permission(staff_client):
 async def test_patch_unknown_role_rejected(staff_client):
     admin = await staff_client(Role.admin)
     assert (await admin.patch(f"{S}/{admin.staff_user.id}", json={"role": "root"})).status_code == 422
+
+
+async def test_audit_pagination_with_tied_timestamps(staff_client, db_session):
+    admin = await staff_client(Role.admin)
+    ts = datetime(2031, 1, 1, tzinfo=timezone.utc)
+    for i in range(5):
+        await record_audit(db_session, action="t.tied", staff_user_id=admin.staff_user.id, details={"i": i})
+    for row in await _audits(db_session, "t.tied"):
+        row.created_at = ts
+    await db_session.flush()
+    seen, before = [], None
+    for _ in range(10):
+        params = {"action": "t.tied", "limit": 2}
+        if before:
+            params["before"] = before
+        body = (await admin.get("/api/v1/admin/audit", params=params)).json()
+        seen += [i["id"] for i in body["items"]]
+        before = body["next_before"]
+        if before is None:
+            break
+    assert len(seen) == 5 and len(set(seen)) == 5
+
+
+async def test_audit_malformed_cursor_rejected(staff_client):
+    admin = await staff_client(Role.admin)
+    for bad in ("garbage", "2031-01-01T00:00:00+00:00_notauuid", "notadate_" + "0" * 32):
+        r = await admin.get("/api/v1/admin/audit", params={"before": bad})
+        assert r.status_code == 422, bad

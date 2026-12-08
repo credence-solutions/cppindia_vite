@@ -73,6 +73,7 @@ async def apply_staff_change(
         rows = await db.execute(
             select(StaffUser.id)
             .where(StaffUser.role == Role.admin, StaffUser.is_active.is_(True))
+            .order_by(StaffUser.id)
             .with_for_update()
         )
         if len([r for r in rows.scalars() if r != target.id]) == 0:

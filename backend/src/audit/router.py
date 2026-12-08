@@ -1,25 +1,39 @@
+import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit.models import AuditLog
 from src.auth.dependencies import CurrentStaff, require_permission
 from src.auth.models import StaffUser
+from src.common.errors import APIError
 from src.database import get_db
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin-audit"])
 
 
+def _parse_cursor(raw: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        ts, _, ident = raw.partition("_")
+        parsed = datetime.fromisoformat(ts)
+        if parsed.tzinfo is None:
+            raise ValueError("naive")
+        return parsed, uuid.UUID(ident)
+    except ValueError:
+        raise APIError(422, "VALIDATION_ERROR", "Invalid request", {"before": "Invalid cursor."})
+
+
 @router.get("/audit")
 async def list_audit(
     action: str | None = None,
-    before: datetime | None = None,
+    before: str | None = None,
     limit: int = Query(50, ge=1, le=200),
     _: CurrentStaff = Depends(require_permission("audit.view")),
     db: AsyncSession = Depends(get_db),
 ):
+    cursor = _parse_cursor(before) if before else None
     stmt = (
         select(AuditLog, StaffUser.name)
         .outerjoin(StaffUser, StaffUser.id == AuditLog.staff_user_id)
@@ -28,8 +42,8 @@ async def list_audit(
     )
     if action:
         stmt = stmt.where(AuditLog.action == action)
-    if before:
-        stmt = stmt.where(AuditLog.created_at < before)
+    if cursor:
+        stmt = stmt.where(tuple_(AuditLog.created_at, AuditLog.id) < tuple_(*cursor))
     rows = (await db.execute(stmt)).all()
     more = len(rows) > limit
     rows = rows[:limit]
@@ -47,4 +61,4 @@ async def list_audit(
         }
         for a, name in rows
     ]
-    return {"items": items, "next_before": items[-1]["created_at"] if more else None}
+    return {"items": items, "next_before": f"{items[-1]['created_at']}_{items[-1]['id']}" if more else None}

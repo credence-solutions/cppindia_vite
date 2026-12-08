@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,7 +70,7 @@ async def email_stats(
 
 
 class SuppressIn(BaseModel):
-    email: str
+    email: EmailStr
 
 
 @router.post("/email-preferences/suppress")
