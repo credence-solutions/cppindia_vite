@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from src.announcements.router import router as announcements_router
 from src.announcements.service import resume_announcements
+from src.maintenance.scheduler import start_scheduler, stop_scheduler
 from src.settings import get_settings
 
 from src.audit.router import router as audit_router
@@ -28,12 +29,18 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    task = None
     if get_settings().environment != "test":
         try:
             await resume_announcements()
         except Exception:
             logger.exception("could not resume announcements; continuing startup")
-    yield
+        task = start_scheduler()
+    try:
+        yield
+    finally:
+        if task is not None:
+            await stop_scheduler(task)
 
 
 def create_app() -> FastAPI:
