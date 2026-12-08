@@ -259,6 +259,27 @@ def _site_url(path: str, raw: str) -> str:
     return f"{get_settings().site_base_url.rstrip('/')}{path}?t={raw}"
 
 
+async def issue_invite(db: AsyncSession, user: StaffUser) -> str:
+    """Invalidate older invite tokens, issue a fresh one and return the accept URL. Caller commits."""
+    await invalidate_tokens(db, target_id=user.id, purpose=TokenPurpose.staff_invite)
+    hours = get_config().get("tokens.invite_hours", 72)
+    raw = await issue_token(
+        db,
+        purpose=TokenPurpose.staff_invite,
+        target_id=user.id,
+        email=user.email,
+        expires_at=_now() + timedelta(hours=hours),
+    )
+    return _site_url("/dashboard/accept-invite", raw)
+
+
+async def send_invite_email(db: AsyncSession, sender: EmailSender, user: StaffUser, url: str) -> None:
+    await send_email(
+        db, sender, to=user.email, template="staff_invite", context={"link": url, "name": user.name},
+        related_type="staff_user", related_id=str(user.id),
+    )
+
+
 async def invite_staff(
     db: AsyncSession,
     sender: EmailSender,
@@ -267,6 +288,8 @@ async def invite_staff(
     name: str,
     role: Role,
     invited_by: uuid.UUID | None,
+    audit_action: str = "staff.invited",
+    ip: str | None = None,
 ) -> str:
     email = normalize_email(email)
     if await db.scalar(select(StaffUser.id).where(StaffUser.email == email)):
@@ -274,24 +297,13 @@ async def invite_staff(
     user = StaffUser(email=email, name=name.strip(), role=role, is_active=True, totp_enabled=False)
     db.add(user)
     await db.flush()
-    hours = get_config().get("tokens.invite_hours", 72)
-    raw = await issue_token(
-        db,
-        purpose=TokenPurpose.staff_invite,
-        target_id=user.id,
-        email=email,
-        expires_at=_now() + timedelta(hours=hours),
-    )
+    url = await issue_invite(db, user)
     await record_audit(
-        db, action="staff.invited", staff_user_id=invited_by, target_type="staff_user",
-        target_id=str(user.id), details={"role": role.value},
+        db, action=audit_action, staff_user_id=invited_by, target_type="staff_user",
+        target_id=str(user.id), details={"role": role.value}, ip=ip,
     )
     await db.commit()
-    url = _site_url("/dashboard/accept-invite", raw)
-    await send_email(
-        db, sender, to=email, template="staff_invite", context={"link": url, "name": user.name},
-        related_type="staff_user", related_id=str(user.id),
-    )
+    await send_invite_email(db, sender, user, url)
     return url
 
 

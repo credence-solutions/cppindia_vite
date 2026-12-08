@@ -26,3 +26,7 @@ def register_resender(template: str, related_type: str, permission: str, fn: Res
 
 def get_resender(template: str) -> Resender | None:
     return _RESENDERS.get(template)
+
+
+def unregister_resender(template: str) -> None:
+    _RESENDERS.pop(template, None)

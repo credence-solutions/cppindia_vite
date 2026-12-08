@@ -14,6 +14,15 @@ MATRIX: list[tuple[str, str, int]] = [
     ("GET", "/api/v1/auth/me", 200),
     ("GET", "/api/v1/auth/sessions", 200),
     ("DELETE", f"/api/v1/auth/sessions/{_ID}", 404),
+    ("GET", "/api/v1/admin/staff", 403),
+    ("POST", "/api/v1/admin/staff", 403),
+    ("PATCH", f"/api/v1/admin/staff/{_ID}", 403),
+    ("POST", f"/api/v1/admin/staff/{_ID}/reset-2fa", 403),
+    ("GET", "/api/v1/admin/audit", 403),
+    ("GET", "/api/v1/admin/email-stats", 403),
+    ("POST", "/api/v1/admin/email-preferences/suppress", 403),
+    ("GET", "/api/v1/admin/email-log?related_type=proposal&related_id=x", 200),
+    ("POST", f"/api/v1/admin/email-log/{_ID}/resend", 404),
 ]
 
 
