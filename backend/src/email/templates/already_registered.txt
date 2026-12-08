@@ -1,0 +1,10 @@
+{% extends "_base.txt" %}
+{% block subject %}You're already registered{% endblock %}
+{% block body %}Someone, hopefully you, tried to register again for {{ event_title }}. You are already registered.
+
+When: {{ starts_at_ist }}
+
+If you can no longer attend, please cancel so someone else can have your seat:
+
+{{ cancel_link }}
+{% endblock %}

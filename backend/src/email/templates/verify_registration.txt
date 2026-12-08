@@ -1,0 +1,8 @@
+{% extends "_base.txt" %}
+{% block subject %}Confirm your CppIndia event registration{% endblock %}
+{% block body %}Please confirm your registration for {{ event_title }} by opening this link:
+
+{{ link }}
+
+If you did not register, you can ignore this email.
+{% endblock %}

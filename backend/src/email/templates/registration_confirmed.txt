@@ -1,0 +1,13 @@
+{% extends "_base.txt" %}
+{% block subject %}You're registered: {{ event_title }}{% endblock %}
+{% block body %}Hi {{ name }},
+
+You're registered for {{ event_title }}.
+
+When: {{ starts_at_ist }}
+Where: {{ location_text }}
+
+A calendar invite is attached. If you can no longer attend, please cancel so someone else can have your seat:
+
+{{ cancel_link }}
+{% endblock %}
