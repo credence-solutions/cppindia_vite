@@ -8,7 +8,8 @@ from src.common.models import Base
 from src.settings import get_settings
 
 # Import every model module explicitly so its tables register on Base.metadata.
-# (None yet; add one import per new model module.)
+from src.audit import models as _audit_models  # noqa: E402,F401
+from src.tokens import models as _tokens_models  # noqa: E402,F401
 
 target_metadata = Base.metadata
 
