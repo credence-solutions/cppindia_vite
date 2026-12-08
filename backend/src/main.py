@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from src.auth.router import router as auth_router
 from src.common.errors import install_error_handlers
 from src.common.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 
@@ -7,6 +8,7 @@ from src.common.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddle
 def create_app() -> FastAPI:
     app = FastAPI(title="CppIndia API", docs_url=None, redoc_url=None, openapi_url=None)
     install_error_handlers(app)
+    app.include_router(auth_router)
 
     @app.get("/api/v1/health")
     async def health():

@@ -135,3 +135,37 @@ def outbox():
         yield sender
     finally:
         app.dependency_overrides.pop(get_email_sender, None)
+
+
+@pytest.fixture
+async def staff_client(db_session):
+    """Factory: `await staff_client(Role.admin)` -> AsyncClient with session cookie and CSRF header."""
+    from src.auth.sessions import create_session
+    from tests.factories import make_staff
+
+    async def _override():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override
+    clients: list[httpx.AsyncClient] = []
+
+    async def factory(role, **user_kwargs):
+        user, _ = await make_staff(db_session, role, **user_kwargs)
+        raw, csrf = await create_session(db_session, user, ip="127.0.0.1", user_agent="pytest")
+        c = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-CSRF-Token": csrf},
+        )
+        c.cookies.set("cppindia_session", raw, domain="test.local", path="/api")
+        c.staff_user = user  # type: ignore[attr-defined]
+        c.csrf_token = csrf  # type: ignore[attr-defined]
+        clients.append(c)
+        return c
+
+    try:
+        yield factory
+    finally:
+        for c in clients:
+            await c.aclose()
+        app.dependency_overrides.pop(get_db, None)

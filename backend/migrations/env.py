@@ -11,6 +11,7 @@ from src.settings import get_settings
 from src.audit import models as _audit_models  # noqa: E402,F401
 from src.tokens import models as _tokens_models  # noqa: E402,F401
 from src.email import models as _email_models  # noqa: E402,F401
+from src.auth import models as _auth_models  # noqa: E402,F401
 
 target_metadata = Base.metadata
 
