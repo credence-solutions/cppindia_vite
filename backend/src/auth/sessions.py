@@ -35,7 +35,7 @@ async def create_session(db: AsyncSession, user: StaffUser, *, ip: str, user_age
             user_agent=user_agent[:300],
         )
     )
-    await db.commit()
+    await db.flush()  # the caller owns the transaction and commits
     return raw, csrf
 
 
@@ -52,6 +52,8 @@ async def load_session(db: AsyncSession, raw: str) -> StaffSession | None:
     if user is None or not user.is_active:
         return None
     sess.expires_at = now + _lifetime()
+    # The only helper that commits: it runs in the auth dependency, before the
+    # handler, and the sliding expiry must persist even on read-only GETs.
     await db.commit()
     return sess
 
@@ -62,7 +64,7 @@ async def revoke_all_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
         .where(StaffSession.staff_user_id == user_id, StaffSession.revoked_at.is_(None))
         .values(revoked_at=_now())
     )
-    await db.commit()
+    await db.flush()  # the caller commits
 
 
 async def list_sessions(db: AsyncSession, user_id: uuid.UUID) -> list[StaffSession]:

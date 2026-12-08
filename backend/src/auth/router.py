@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.auth.dependencies import CurrentStaff, get_current_staff
 from src.auth.models import StaffSession
-from src.auth.sessions import clear_session_cookie, list_sessions
+from src.auth.sessions import clear_session_cookie, list_sessions, revoke_all_sessions
 from src.common.errors import APIError
 from src.database import get_db
 
@@ -37,11 +37,7 @@ async def me(staff: CurrentStaff = Depends(get_current_staff), db: AsyncSession 
 async def logout(
     response: Response, staff: CurrentStaff = Depends(get_current_staff), db: AsyncSession = Depends(get_db)
 ):
-    await db.execute(
-        update(StaffSession)
-        .where(StaffSession.id_hash == staff.session_id_hash)
-        .values(revoked_at=datetime.now(timezone.utc))
-    )
+    await revoke_all_sessions(db, staff.id)
     await db.commit()
     clear_session_cookie(response)
     return {"ok": True}

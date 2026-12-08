@@ -148,3 +148,28 @@ def test_totp_verify_window_uri_and_qr():
     uri = provisioning_uri(s, "a@b.com")
     assert uri.startswith("otpauth://totp/") and "issuer=CppIndia" in uri
     assert "<svg" in qr_svg(uri)
+
+
+async def test_logout_revokes_all_sessions_of_user(staff_client, db_session):
+    c = await staff_client(Role.admin)
+    raw2, _ = await create_session(db_session, c.staff_user, ip="9.9.9.9", user_agent="other")
+    assert await load_session(db_session, raw2) is not None
+    assert (await c.post("/api/v1/auth/logout")).status_code == 200
+    assert await load_session(db_session, raw2) is None
+    assert (await c.get("/api/v1/auth/me")).status_code == 401
+
+
+def test_has_permission_fails_closed_on_unknown_role():
+    assert has_permission("bogus", "proposal.view") is False  # type: ignore[arg-type]
+
+
+async def test_session_helpers_do_not_commit(db_session):
+    """create_session/revoke_all_sessions only flush; the caller owns the transaction."""
+    from unittest.mock import AsyncMock
+
+    user, _ = await make_staff(db_session, Role.admin)
+    db_session.commit = AsyncMock()
+    raw, _ = await create_session(db_session, user, ip="x", user_agent="y")
+    await revoke_all_sessions(db_session, user.id)
+    db_session.commit.assert_not_called()
+    assert raw

@@ -25,4 +25,4 @@ PERMISSIONS: dict[Role, frozenset[str]] = {Role.moderator: _MODERATOR, Role.admi
 
 
 def has_permission(role: Role, perm: str) -> bool:
-    return perm in PERMISSIONS[role]
+    return perm in PERMISSIONS.get(role, frozenset())
