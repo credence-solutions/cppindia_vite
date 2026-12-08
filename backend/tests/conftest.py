@@ -115,3 +115,10 @@ async def client(db_session):
             yield c
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    from src.common.rate_limit import limiter
+
+    limiter.reset()
