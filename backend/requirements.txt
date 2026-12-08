@@ -6,3 +6,4 @@ email-validator>=2.2
 sqlalchemy[asyncio]>=2.0.35
 psycopg[binary]>=3.2
 alembic>=1.13
+jinja2>=3.1

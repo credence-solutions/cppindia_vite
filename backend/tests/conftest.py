@@ -122,3 +122,16 @@ def _reset_rate_limiter():
     from src.common.rate_limit import limiter
 
     limiter.reset()
+
+
+@pytest.fixture
+def outbox():
+    """A fresh in-memory email sender, installed as the app's `get_email_sender`."""
+    from src.email.sender import MemoryEmailSender, get_email_sender
+
+    sender = MemoryEmailSender()
+    app.dependency_overrides[get_email_sender] = lambda: sender
+    try:
+        yield sender
+    finally:
+        app.dependency_overrides.pop(get_email_sender, None)

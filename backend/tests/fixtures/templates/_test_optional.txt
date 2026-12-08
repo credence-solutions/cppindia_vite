@@ -1,0 +1,3 @@
+{% extends "_base.txt" %}
+{% block subject %}Test optional{% endblock %}
+{% block body %}Hello from the optional test template.{% endblock %}

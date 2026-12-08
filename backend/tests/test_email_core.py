@@ -1,0 +1,161 @@
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from src.email.models import ChangedVia, EmailStatus, SuppressedReason
+from src.email.resend import get_resender, register_resender
+from src.email.sender import Attachment, MemoryEmailSender, OutgoingEmail, SmtpEmailSender
+from src.email.service import deliver_batches, send_email, set_preference, unsubscribe_token
+from src.email.templates import TEMPLATES, add_template_dir, render
+from src.common.tokens import unsign_value
+from src.settings import get_settings
+
+FIXTURES = Path(__file__).parent / "fixtures" / "templates"
+
+
+@pytest.fixture
+def test_templates():
+    add_template_dir(FIXTURES)
+    TEMPLATES["_test_optional"] = "optional"
+    TEMPLATES["_test_echo"] = "required"
+    yield
+    TEMPLATES.pop("_test_optional", None)
+    TEMPLATES.pop("_test_echo", None)
+
+
+async def test_required_email_sent_and_logged(db_session, outbox):
+    log = await send_email(
+        db_session, outbox, to=" A@B.com ", template="password_reset",
+        context={"link": "http://localhost:5173/dashboard/reset-password?t=x"},
+    )
+    assert log.status == EmailStatus.sent and log.email == "a@b.com"
+    assert log.provider_message_id
+    assert outbox.outbox[0].to == "a@b.com"
+    assert "reset-password?t=x" in outbox.outbox[0].text
+    assert outbox.outbox[0].subject == "Reset your CppIndia staff password"
+
+
+async def test_suppressed_address_skipped(db_session, outbox, test_templates):
+    await set_preference(db_session, "s@b.com", via=ChangedVia.admin, suppressed=True,
+                         reason=SuppressedReason.manual)
+    log = await send_email(db_session, outbox, to="S@b.com", template="_test_echo", context={"value": "v"})
+    assert log.status == EmailStatus.skipped_suppressed
+    assert outbox.outbox == []
+
+
+async def test_staff_template_ignores_suppression(db_session, outbox):
+    await set_preference(db_session, "s@b.com", via=ChangedVia.admin, suppressed=True,
+                         reason=SuppressedReason.bounce)
+    log = await send_email(db_session, outbox, to="s@b.com", template="staff_invite", context={"link": "x"})
+    assert log.status == EmailStatus.sent
+    assert len(outbox.outbox) == 1
+
+
+async def test_optional_template_needs_opt_in_and_gets_headers(db_session, outbox, test_templates):
+    log = await send_email(db_session, outbox, to="x@y.com", template="_test_optional", context={})
+    assert log.status == EmailStatus.skipped_preference
+    assert outbox.outbox == []
+    await set_preference(db_session, "x@y.com", via=ChangedVia.form, opt_in=True)
+    await send_email(db_session, outbox, to="x@y.com", template="_test_optional", context={})
+    h = outbox.outbox[-1].headers
+    assert h["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert h["List-Unsubscribe"].startswith("<http://localhost:5173/api/v1/public/unsubscribe/one-click?t=")
+    assert "/unsubscribe?t=" in outbox.outbox[-1].text
+    assert "/unsubscribe?t=" in outbox.outbox[-1].html
+
+
+async def test_bypass_preferences_sends_optional(db_session, outbox, test_templates):
+    log = await send_email(db_session, outbox, to="n@y.com", template="_test_optional", context={},
+                           bypass_preferences=True)
+    assert log.status == EmailStatus.sent
+
+
+async def test_delivery_failure_logged_not_raised(db_session, outbox):
+    outbox.fail_next = True
+    log = await send_email(db_session, outbox, to="a@b.com", template="password_reset", context={"link": "x"})
+    assert log.status == EmailStatus.failed and log.error
+
+
+async def test_existing_log_row_is_updated(db_session, outbox):
+    outbox.fail_next = True
+    log = await send_email(db_session, outbox, to="a@b.com", template="password_reset",
+                           context={"link": "x"}, related_type="t", related_id="1")
+    again = await send_email(db_session, outbox, to="a@b.com", template="password_reset",
+                             context={"link": "x"}, log_row=log)
+    assert again.id == log.id and again.status == EmailStatus.sent
+    assert again.related_id == "1"
+
+
+async def test_set_preference_upserts(db_session):
+    p = await set_preference(db_session, "U@b.com", via=ChangedVia.form, opt_in=True)
+    assert p.email == "u@b.com" and p.announcements_opt_in and p.changed_at
+    p2 = await set_preference(db_session, "u@b.com", via=ChangedVia.one_click, opt_in=False)
+    assert p2.id == p.id and not p2.announcements_opt_in and p2.changed_via == ChangedVia.one_click
+
+
+def test_unsubscribe_token_roundtrip():
+    tok = unsubscribe_token("a@b.com")
+    s = get_settings()
+    assert unsign_value(tok, secret=s.unsubscribe_secret, salt="unsubscribe") == "a@b.com|announcements"
+
+
+def test_html_is_autoescaped(test_templates):
+    _, _, html = render("_test_echo", {"value": "<script>"})
+    assert "<script>" not in html and "&lt;script&gt;" in html
+
+
+def test_subject_is_single_line(test_templates):
+    subject, _, _ = render("_test_echo", {"value": "x"})
+    assert "\n" not in subject
+
+
+def test_undefined_variable_raises():
+    from jinja2 import UndefinedError
+
+    with pytest.raises(UndefinedError):
+        render("password_reset", {})
+
+
+async def test_deliver_batches_chunks(monkeypatch):
+    sleeps: list[float] = []
+
+    async def fake_sleep(s):
+        sleeps.append(s)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    seen: list[int] = []
+
+    async def one(i):
+        seen.append(i)
+
+    await deliver_batches([1, 2, 3, 4, 5], one)
+    assert seen == [1, 2, 3, 4, 5]
+    assert len(sleeps) == 2  # batch size 2 -> 3 chunks -> 2 pauses
+
+
+def test_resender_registry():
+    async def fn(db, sender, related_id):
+        raise NotImplementedError
+
+    register_resender("_x", "thing", "perm", fn)
+    r = get_resender("_x")
+    assert r and r.related_type == "thing" and r.permission == "perm" and r.fn is fn
+    assert get_resender("_nope") is None
+
+
+async def test_memory_sender_records():
+    s = MemoryEmailSender()
+    mid = await s.deliver(OutgoingEmail("a@b.com", "s", "t", "<p>t</p>", {}, []))
+    assert mid and len(s.outbox) == 1
+
+
+def test_smtp_message_build():
+    msg = OutgoingEmail("a@b.com", "Sub", "text", "<p>html</p>", {"X-Y": "z"},
+                        [Attachment("a.ics", b"BEGIN", "text/calendar")])
+    m = SmtpEmailSender().build_message(msg)
+    assert m["From"] == "CppIndia <noreply@cppindia.co.in>"
+    assert m["Reply-To"] == "info@cppindia.co.in"
+    assert m["To"] == "a@b.com" and m["X-Y"] == "z"
+    assert m["Message-ID"].endswith("@cppindia.co.in>")
+    assert [p.get_filename() for p in m.iter_attachments()] == ["a.ics"]

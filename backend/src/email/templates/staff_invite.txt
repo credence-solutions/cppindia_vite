@@ -1,0 +1,6 @@
+{% extends "_base.txt" %}
+{% block subject %}Your CppIndia staff invite{% endblock %}
+{% block body %}Open this link to accept your CppIndia staff invite:
+
+{{ link }}
+{% endblock %}

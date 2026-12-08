@@ -1,0 +1,7 @@
+{% block body %}{% endblock %}
+{% if unsubscribe_url is defined %}
+
+--
+You are receiving this because you opted in to CppIndia announcements.
+Unsubscribe: {{ unsubscribe_url }}
+{% endif %}
