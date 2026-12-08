@@ -29,10 +29,6 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, send_wrapper)
 
 
-class _TooLarge(Exception):
-    pass
-
-
 class BodySizeLimitMiddleware:
     def __init__(self, app: ASGIApp, max_bytes: int = MAX_BODY_BYTES):
         self.app = app
@@ -48,26 +44,33 @@ class BodySizeLimitMiddleware:
             return await response(scope, receive, send)
 
         received = 0
+        overflow = False
         started = False
 
         async def counting_receive() -> Message:
-            nonlocal received
+            nonlocal received, overflow
+            if overflow:
+                return {"type": "http.disconnect"}
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > self.max_bytes:
-                    raise _TooLarge()
+                    overflow = True
+                    return {"type": "http.disconnect"}
             return message
 
-        async def tracking_send(message: Message):
+        async def guarded_send(message: Message):
             nonlocal started
+            if overflow:
+                return  # swallow whatever the app answers; we send 413 ourselves
             if message["type"] == "http.response.start":
                 started = True
             await send(message)
 
         try:
-            await self.app(scope, counting_receive, tracking_send)
-        except _TooLarge:
-            if started:
+            await self.app(scope, counting_receive, guarded_send)
+        except Exception:
+            if not overflow:
                 raise
+        if overflow and not started:
             await response(scope, receive, send)

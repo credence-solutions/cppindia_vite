@@ -12,9 +12,12 @@ def create_app() -> FastAPI:
     async def health():
         return {"status": "ok"}
 
-    # Outermost last: security headers wrap everything, including 413 responses.
     app.add_middleware(BodySizeLimitMiddleware)
-    app.add_middleware(SecurityHeadersMiddleware)
+
+    # Security headers must sit outside Starlette's ServerErrorMiddleware (which
+    # serves the 500 handler), so wrap the fully built stack rather than add_middleware.
+    build = app.build_middleware_stack
+    app.build_middleware_stack = lambda: SecurityHeadersMiddleware(build())
     return app
 
 
