@@ -47,7 +47,12 @@
 
       <!-- Actions -->
       <div class="flex flex-wrap gap-2">
-        <a v-if="talk.registrationUrl" :href="talk.registrationUrl" target="_blank" rel="noopener"
+        <RouterLink v-if="regStatus === 'open'" :to="`/events/${talk.id}/register`"
+          class="flex-1 min-w-[7rem] flex items-center justify-center py-2.5 px-3 rounded-lg text-xs font-bold text-white transition-all duration-200 hover:brightness-110 hover:-translate-y-px"
+          style="background:#2563EB;box-shadow:0 4px 16px rgba(37,99,235,0.4);">
+          Register
+        </RouterLink>
+        <a v-else-if="talk.registrationUrl" :href="talk.registrationUrl" target="_blank" rel="noopener"
           class="flex-1 min-w-[7rem] flex items-center justify-center py-2.5 px-3 rounded-lg text-xs font-bold text-white transition-all duration-200 hover:brightness-110 hover:-translate-y-px"
           style="background:#2563EB;box-shadow:0 4px 16px rgba(37,99,235,0.4);">
           Register
@@ -87,6 +92,7 @@ import { ref, computed } from 'vue'
 import { SITE } from '@/constants'
 import { useAssetPath } from '@/composables/useAssetPath'
 import { googleCalendarUrl, buildIcs } from '@/utils/events'
+import { useRegistrationStatus } from '@/composables/useRegistrationStatus'
 import speakersData from '@/data/speakers.json'
 
 const props = defineProps({
@@ -94,6 +100,7 @@ const props = defineProps({
 })
 
 const { assetPath } = useAssetPath()
+const { status: regStatus } = useRegistrationStatus(props.talk.id)
 const calendarOpen = ref(false)
 
 const speaker = computed(() => speakersData.find(s => s.id === props.talk.speakerId) ?? null)

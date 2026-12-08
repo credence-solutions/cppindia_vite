@@ -48,11 +48,13 @@
         </div>
 
         <!-- Right: submit form -->
-        <div class="bg-surface border border-wire-light rounded-2xl p-5 sm:p-8 lg:p-10 sticky top-[calc(var(--navbar-height,64px)+1.5rem)]">
+        <div :class="['bg-surface border border-wire-light rounded-2xl p-5 sm:p-8 lg:p-10', !FORMS_BACKEND && 'sticky top-[calc(var(--navbar-height,64px)+1.5rem)]']">
           <h2 class="font-display text-2xl font-bold text-ink mb-2">Submit a Talk Proposal</h2>
           <p class="text-sm text-ink-3 mb-6">Fill out this form and we'll get back to you within a week.</p>
 
-          <form class="flex flex-col gap-4" @submit.prevent="submit">
+          <ProposalForm v-if="FORMS_BACKEND" />
+
+          <form v-else class="flex flex-col gap-4" @submit.prevent="submit">
             <div class="flex flex-col gap-2">
               <label for="name" class="text-sm font-medium text-ink">Your Name *</label>
               <input
@@ -144,6 +146,9 @@ import { ref, reactive } from 'vue'
 import { useHead } from '@/composables/useHead'
 import PageHero from '@/components/common/PageHero.vue'
 import { SITE } from '@/constants'
+import { FORMS_BACKEND } from '@/config/features'
+import { TOPICS as topics } from '@/utils/formRules'
+import ProposalForm from './ProposalForm.vue'
 
 useHead({
   title: 'Call for Speakers | CppIndia',
@@ -162,13 +167,6 @@ function submit() {
   submitted.value = true
   Object.keys(form).forEach((k) => { form[k] = '' })
 }
-
-const topics = [
-  'Modern C++ (C++20/23)', 'Concurrency & Parallelism', 'Template Metaprogramming',
-  'Performance & Profiling', 'Build Systems & Tooling', 'Embedded C++',
-  'Design Patterns', 'Testing & TDD', 'Compilers & Optimization',
-  'Real-world Case Studies', 'Cross-platform Development', 'Memory Management',
-]
 
 const faqs = [
   { q: 'Do I need to be an expert?', a: 'Not at all. We welcome speakers at all levels — a fresh perspective from a learner is just as valuable as an expert deep-dive.' },

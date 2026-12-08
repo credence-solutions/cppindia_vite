@@ -61,7 +61,10 @@
 
           <!-- Actions -->
           <div class="flex flex-col gap-2 justify-center flex-shrink-0">
-            <a v-if="event.registrationUrl" :href="event.registrationUrl" target="_blank" rel="noopener noreferrer"
+            <RouterLink v-if="regStatus[event.id]?.status === 'open'" :to="`/events/${event.id}/register`"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-all duration-200 whitespace-nowrap"
+              style="background: var(--gradient-btn);">Register Free</RouterLink>
+            <a v-else-if="event.registrationUrl" :href="event.registrationUrl" target="_blank" rel="noopener noreferrer"
               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-all duration-200 whitespace-nowrap"
               style="background: var(--gradient-btn);">Register Free</a>
             <a v-if="event.recordingUrl" :href="event.recordingUrl" target="_blank" rel="noopener noreferrer"
@@ -100,7 +103,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, reactive, computed } from 'vue'
+import { useRegistrationStatus } from '@/composables/useRegistrationStatus'
 import { useHead } from '@/composables/useHead'
 import PageHero from '@/components/common/PageHero.vue'
 import eventsData from '@/data/events.json'
@@ -114,6 +118,11 @@ useHead({
 // Status comes from the date, not the data file, so events move to "Past"
 // on their own once they're over (judged in IST).
 const events = eventsData.map(e => ({ ...e, status: isUpcoming(e) ? 'upcoming' : 'past' }))
+
+// Live registration status per upcoming event (null when the backend is off).
+const regStatus = reactive(Object.fromEntries(
+  events.filter(e => e.status === 'upcoming').map(e => [e.id, useRegistrationStatus(e.id)])
+))
 
 // Open on "Past" when nothing is scheduled, rather than an empty tab.
 const activeTab = ref(events.some(e => e.status === 'upcoming') ? 'Upcoming' : 'Past')

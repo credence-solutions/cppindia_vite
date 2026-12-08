@@ -2,7 +2,7 @@
 // useHead — Composable for managing document head (title, meta, OG, etc.)
 // Lightweight alternative to @vueuse/head for simple use cases
 // =============================================================================
-import { watchEffect } from 'vue'
+import { watchEffect, onScopeDispose } from 'vue'
 import { useRoute } from 'vue-router'
 import { SITE } from '@/constants'
 
@@ -12,9 +12,14 @@ import { SITE } from '@/constants'
  * @param {string} [options.description]
  * @param {string} [options.image]
  * @param {string} [options.url]
+ * @param {string} [options.robots] e.g. 'noindex'; removed when omitted
  */
 export function useHead(options = {}) {
   const route = useRoute()
+
+  if (options.robots) {
+    onScopeDispose(() => document.querySelector('meta[name="robots"]')?.remove())
+  }
 
   watchEffect(() => {
     const {
@@ -51,6 +56,11 @@ export function useHead(options = {}) {
     setMeta('meta[property="og:url"]', url)
     setMeta('meta[property="og:image"]', image)
     setMeta('meta[name="twitter:image"]', image)
+
+    // Robots
+    const robotsEl = document.querySelector('meta[name="robots"]')
+    if (options.robots) setMeta('meta[name="robots"]', options.robots)
+    else if (robotsEl) robotsEl.remove()
 
     // Canonical
     let canonical = document.querySelector('link[rel="canonical"]')
