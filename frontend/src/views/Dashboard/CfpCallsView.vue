@@ -11,11 +11,11 @@
     <form v-if="form" :class="[cardClass, 'mt-6']" novalidate @submit.prevent="save">
       <h2 class="text-lg font-semibold">{{ editing ? `Edit ${form.slug}` : 'New CFP call' }}</h2>
       <label class="flex flex-col gap-1 text-sm">Slug
-        <input v-model="form.slug" :class="inputClass" :disabled="editing" maxlength="64" required />
+        <input v-model="form.slug" :class="inputClass" :disabled="editing" maxlength="60" required />
         <span v-if="fieldErrors.slug" class="text-red-500">{{ fieldErrors.slug }}</span>
       </label>
       <label class="flex flex-col gap-1 text-sm">Title
-        <input v-model="form.title" :class="inputClass" maxlength="200" required />
+        <input v-model="form.title" :class="inputClass" maxlength="150" required />
         <span v-if="fieldErrors.title" class="text-red-500">{{ fieldErrors.title }}</span>
       </label>
       <label class="flex flex-col gap-1 text-sm">Opens (IST)

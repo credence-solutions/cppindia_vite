@@ -47,7 +47,7 @@
         </ul>
         <form v-if="canNote" class="mt-4 flex flex-col gap-2" @submit.prevent="submitNote">
           <label class="text-sm text-ink-2" for="note-body">Add a note</label>
-          <textarea id="note-body" v-model="noteBody" rows="3" maxlength="5000" :class="inputClass"></textarea>
+          <textarea id="note-body" v-model="noteBody" rows="3" maxlength="2000" :class="inputClass"></textarea>
           <p v-if="noteError" class="text-sm text-red-500" role="alert">{{ noteError }}</p>
           <button type="submit" class="btn btn--primary self-start" :disabled="noting || !noteBody.trim()">
             {{ noting ? 'Saving…' : 'Add note' }}

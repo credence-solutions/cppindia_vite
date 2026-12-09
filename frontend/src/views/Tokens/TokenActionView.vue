@@ -45,6 +45,7 @@ import { ApiError } from '@/services/api'
 import {
   verifyToken, cancelRegistration, withdrawProposal, getUnsubscribe, unsubscribe,
 } from '@/services/api/public'
+import { verifyOutcome, tokenErrorCopy } from '@/utils/tokenActions'
 
 const props = defineProps({
   action: { type: String, required: true, validator: (v) => ['verify', 'cancel', 'withdraw', 'unsubscribe'].includes(v) },
@@ -83,16 +84,6 @@ onMounted(async () => {
   }
 })
 
-function verifyCopy({ kind, result }) {
-  const closed = kind === 'proposal' ? 'This call for speakers has closed.' : 'Registration has closed.'
-  return {
-    confirmed: "You're confirmed. Check your inbox for the details.",
-    already_confirmed: 'Already confirmed.',
-    full: 'Sorry, this event is full.',
-    closed,
-  }[result]
-}
-
 function ok(text) {
   isError.value = false
   message.value = text
@@ -100,12 +91,8 @@ function ok(text) {
 
 function fail(e) {
   isError.value = true
-  if (e instanceof ApiError) {
-    if (e.code === 'TOKEN_EXPIRED') message.value = 'This link has expired. Please submit the form again.'
-    else if (e.code === 'TOKEN_INVALID') message.value = "This link isn't valid."
-    else if (e.code === 'NETWORK_ERROR') message.value = 'Could not reach the server. Please try again.'
-    else message.value = e.message
-  } else message.value = 'Something went wrong. Please try again.'
+  if (e instanceof ApiError) message.value = tokenErrorCopy(props.action, e.code) ?? e.message
+  else message.value = 'Something went wrong. Please try again.'
 }
 
 async function run() {
@@ -113,8 +100,9 @@ async function run() {
   sending.value = true
   try {
     if (props.action === 'verify') {
-      const r = await verifyToken(token)
-      ok(verifyCopy(r) || 'Done.')
+      const { text, isError: failed } = verifyOutcome(await verifyToken(token))
+      isError.value = failed
+      message.value = text
     } else if (props.action === 'cancel') {
       const r = await cancelRegistration(token)
       ok(r.result === 'already_cancelled' ? 'This registration was already cancelled.' : 'Your registration has been cancelled.')
