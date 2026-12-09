@@ -26,7 +26,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U cppindia -d cppindia']
       interval: 5s
@@ -43,7 +43,7 @@ services:
     volumes:
       - ../backend:/app
     ports:
-      - '8000:8000'
+      - '127.0.0.1:8000:8000'
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,8 +53,8 @@ services:
     image: axllent/mailpit
     restart: unless-stopped
     ports:
-      - '8025:8025'
-      - '1025:1025'
+      - '127.0.0.1:8025:8025'
+      - '127.0.0.1:1025:1025'
 
   pgadmin:
     image: dpage/pgadmin4
@@ -63,7 +63,7 @@ services:
       PGADMIN_DEFAULT_EMAIL: admin@example.com
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
-      - '5050:80'
+      - '127.0.0.1:5050:80'
     depends_on:
       - postgres
 

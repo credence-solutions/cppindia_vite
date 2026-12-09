@@ -24,6 +24,10 @@ async def test_cli_create_admin_prints_invite(capsys, real_sessionmaker, _memory
     async with real_sessionmaker() as s:
         u = await s.scalar(select(StaffUser).where(StaffUser.email == "boss@x.in"))
         assert u.role == Role.admin and u.password_hash is None
+        from src.audit.models import AuditLog
+
+        actions = (await s.scalars(select(AuditLog.action).where(AuditLog.target_id == str(u.id)))).all()
+        assert actions == ["staff.invite"]  # same action as the admin route
 
 
 async def test_cli_create_admin_existing_email_exits_1(capsys, real_sessionmaker):

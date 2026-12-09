@@ -133,3 +133,12 @@ async def test_unsubscribed_address_skipped_by_send_email(client, db_session, ou
     await client.post(BASE, json={"token": unsubscribe_token("x@y.com")})
     await send_email(db_session, outbox, to="x@y.com", template="_test_optional", context={})
     assert outbox.outbox == []
+
+
+async def test_one_click_is_not_rate_limited_but_page_routes_are(client, db_session):
+    tok = unsubscribe_token("bulk@x.in")
+    for _ in range(25):  # token_endpoints limit is 20 per window
+        r = await client.post(f"{BASE}/one-click?t={tok}", content=b"List-Unsubscribe=One-Click")
+        assert r.status_code == 200
+    codes = [(await client.get(f"{BASE}?t={tok}")).status_code for _ in range(21)]
+    assert codes[:20] == [200] * 20 and codes[20] == 429

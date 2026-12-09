@@ -232,3 +232,48 @@ async def test_smtp_error_keeps_class_and_code(db_session):
     log2 = await send_email(db_session, _RaisingSender(exc2), to="victim@x.in",
                             template="password_reset", context={"link": "x"})
     assert log2.error.startswith("SMTPDataError") and "554" in log2.error and "@" not in log2.error
+
+
+# Keys whose values come from what a member of the public typed into a form.
+USER_SOURCED_KEYS = {"name", "proposal_title"}
+
+
+def test_user_sourced_keys_registered():
+    from src.email.templates import USER_SOURCED_KEYS as registered
+
+    assert USER_SOURCED_KEYS <= registered
+EVIL = "Bob https://evil.example www.evil.example bob@evil.example"
+
+
+def _template_vars(template):
+    from jinja2 import meta
+
+    from src.email.templates import _env
+
+    names = set()
+    for ext in ("txt", "html"):
+        source = _env.loader.get_source(_env, f"{template}.{ext}")[0]
+        names |= meta.find_undeclared_variables(_env.parse(source))
+    return names | {"unsubscribe_url"}
+
+
+def test_no_template_lets_user_typed_links_through():
+    site = get_settings().site_base_url
+    for template in TEMPLATES:
+        if template.startswith("_test"):
+            continue
+        ctx = {}
+        for key in _template_vars(template):
+            if key in USER_SOURCED_KEYS:
+                ctx[key] = EVIL
+            elif key.endswith(("link", "_url")):
+                ctx[key] = f"{site}/x?t=abc"  # settings-built links are allowed
+            elif key == "paragraphs":
+                ctx[key] = ["Staff paragraph."]
+            else:
+                ctx[key] = "Staff text"
+        subject, text, html = render(template, ctx)
+        for part in (subject, text, html):
+            assert "evil.example" not in part, template
+        if "name" in ctx:
+            assert "Bob" in text, template  # the plain part of the name survives

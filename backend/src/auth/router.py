@@ -311,7 +311,7 @@ async def invite_staff(
     name: str,
     role: Role,
     invited_by: uuid.UUID | None,
-    audit_action: str = "staff.invited",
+    audit_action: str = "staff.invite",
     ip: str | None = None,
 ) -> str:
     email = normalize_email(email)

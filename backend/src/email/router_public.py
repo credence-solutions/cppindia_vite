@@ -11,9 +11,10 @@ from src.email.models import ChangedVia
 from src.email.service import get_preference, set_preference
 from src.settings import get_settings
 
-router = APIRouter(
-    prefix="/api/v1/public", tags=["public-email"], dependencies=[Depends(rate_limit("token_endpoints"))]
-)
+router = APIRouter(prefix="/api/v1/public", tags=["public-email"])
+# The page routes are rate limited per IP; one-click is not, because mail providers
+# POST it from shared IPs on behalf of many users (RFC 8058) and it only ever opts out.
+_limited = [Depends(rate_limit("token_endpoints"))]
 
 
 class UnsubscribeIn(BaseModel):
@@ -30,7 +31,7 @@ def _email_from_token(token: str | None) -> str:
     raise APIError(400, "TOKEN_INVALID", "This link isn't valid.")
 
 
-@router.get("/unsubscribe")
+@router.get("/unsubscribe", dependencies=_limited)
 async def unsubscribe_status(t: str | None = Query(None), db: AsyncSession = Depends(get_db)):
     email = _email_from_token(t)
     pref = await get_preference(db, email)
@@ -38,7 +39,7 @@ async def unsubscribe_status(t: str | None = Query(None), db: AsyncSession = Dep
     return {"masked_email": mask_email(email), "subscribed": subscribed}
 
 
-@router.post("/unsubscribe")
+@router.post("/unsubscribe", dependencies=_limited)
 async def unsubscribe(body: UnsubscribeIn, db: AsyncSession = Depends(get_db)):
     email = _email_from_token(body.token)
     await set_preference(db, email, via=ChangedVia.unsubscribe_link, opt_in=False)

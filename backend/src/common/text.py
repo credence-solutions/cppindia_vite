@@ -41,6 +41,11 @@ def has_link(text: str) -> bool:
     return bool(_URL_RE.search(text or ""))
 
 
+def strip_links(text: str) -> str:
+    """Drop every whitespace-separated token that looks like a link or an address."""
+    return " ".join(t for t in text.split() if not _URL_RE.search(t) and not _EMAIL_RE.search(t))
+
+
 def clean_name(raw: str, max_len: int = 80) -> str:
     # Whitespace controls become spaces first so "a\nb" stays two words.
     spaced = re.sub(r"\s", " ", raw)

@@ -46,14 +46,24 @@
               <option v-for="r in ROLES" :key="r" :value="r">{{ r }}</option>
             </select>
           </label>
-          <button type="button" class="btn btn--outline" :disabled="busyId === u.id" @click="change(u, { is_active: !u.is_active })">
+          <button type="button" class="btn btn--outline" :disabled="busyId === u.id"
+            @click="u.is_active ? (dialog = { kind: 'deactivate', user: u }) : change(u, { is_active: true })">
             {{ u.is_active ? 'Deactivate' : 'Activate' }}
           </button>
-          <button type="button" class="btn btn--outline" :disabled="busyId === u.id" @click="reset2fa(u)">Reset 2FA</button>
+          <button type="button" class="btn btn--outline" :disabled="busyId === u.id" @click="dialog = { kind: 'reset2fa', user: u }">Reset 2FA</button>
         </div>
         <p v-if="rowErrors[u.id]" class="text-sm text-red-500" role="alert">{{ rowErrors[u.id] }}</p>
       </li>
     </ul>
+
+    <ConfirmDialog v-if="dialog?.kind === 'deactivate'" :title="`Deactivate ${dialog.user.name}?`"
+      confirm-label="Deactivate" @confirm="confirmDialog" @cancel="dialog = null">
+      <p>They are signed out everywhere and can no longer sign in until reactivated.</p>
+    </ConfirmDialog>
+    <ConfirmDialog v-if="dialog?.kind === 'reset2fa'" :title="`Reset 2FA for ${dialog.user.name}?`"
+      confirm-label="Reset 2FA" @confirm="confirmDialog" @cancel="dialog = null">
+      <p>Their password and authenticator are cleared, they are signed out everywhere, and a new invite is emailed to {{ dialog.user.email }}.</p>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -62,6 +72,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useHead } from '@/composables/useHead'
 import { ApiError } from '@/services/api'
+import ConfirmDialog from '@/components/dashboard/ConfirmDialog.vue'
 import { listStaff, inviteStaff, updateStaff, resetStaff2fa } from '@/services/api/dashboard'
 import { formatIst } from '@/utils/ist'
 import { cardClass, errorText, inputClass } from './authUi'
@@ -83,6 +94,7 @@ const formError = ref('')
 const fieldErrors = reactive({})
 const busyId = ref(null)
 const rowErrors = reactive({})
+const dialog = ref(null) // { kind: 'deactivate' | 'reset2fa', user }
 
 async function load() {
   try {
@@ -136,6 +148,13 @@ async function act(u, fn, okMessage) {
 
 const change = (u, patch) => act(u, () => updateStaff(u.id, patch))
 const reset2fa = (u) => act(u, () => resetStaff2fa(u.id), `2FA reset for ${u.name}; a new invite was emailed.`)
+
+function confirmDialog() {
+  const { kind, user } = dialog.value
+  dialog.value = null
+  if (kind === 'deactivate') change(user, { is_active: false })
+  else reset2fa(user)
+}
 
 onMounted(load)
 </script>
