@@ -114,14 +114,18 @@ def test_check_address_limit():
 
 
 def test_form_guard():
-    assert check_form_guard("spam", 0, now_ms=10_000) == "honeypot"
+    # form_elapsed_ms is measured on the client clock only (min_fill_seconds = 3)
+    assert check_form_guard("spam", 10_000) == "honeypot"
     with pytest.raises(APIError) as e:
-        check_form_guard("", 9_000, now_ms=10_000)
+        check_form_guard("", 1_000)
     assert e.value.code == "TOO_FAST"
-    assert check_form_guard("", 0, now_ms=10_000) == "ok"
     with pytest.raises(APIError):
-        check_form_guard("", 20_000, now_ms=10_000)  # started in the future
-    assert check_form_guard("spam", 9_999, now_ms=10_000) == "honeypot"  # honeypot first
+        check_form_guard("", 2_999)
+    assert check_form_guard("", 3_000) == "ok"
+    assert check_form_guard("", 10_000) == "ok"
+    with pytest.raises(APIError):
+        check_form_guard("", -5_000)  # negative elapsed
+    assert check_form_guard("spam", 1) == "honeypot"  # honeypot first
 
 
 def _request(client_host, xff=None):

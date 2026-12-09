@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -27,18 +28,32 @@ from src.public.verify import router as verify_router
 logger = logging.getLogger(__name__)
 
 
+async def _resume_in_background() -> None:
+    try:
+        await resume_announcements()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("could not resume announcements")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     task = None
+    resume = None
     if get_settings().environment != "test":
-        try:
-            await resume_announcements()
-        except Exception:
-            logger.exception("could not resume announcements; continuing startup")
+        # A long resume (many recipients) must not hold up startup.
+        resume = asyncio.create_task(_resume_in_background(), name="resume-announcements")
         task = start_scheduler()
     try:
         yield
     finally:
+        if resume is not None:
+            resume.cancel()
+            try:
+                await resume
+            except asyncio.CancelledError:
+                pass
         if task is not None:
             await stop_scheduler(task)
 

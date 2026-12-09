@@ -1,5 +1,4 @@
 import re
-import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -15,10 +14,6 @@ API = "/api/v1/public"
 
 def _now():
     return datetime.now(timezone.utc)
-
-
-def now_ms():
-    return int(time.time() * 1000)
 
 
 def _event(id_="ev-open", **over):
@@ -53,7 +48,7 @@ def reg_payload(**over):
         "recording_consent": True,
         "announcements_opt_in": False,
         "website": "",
-        "form_started_at": now_ms() - 10_000,
+        "form_elapsed_ms": 10_000,
     }
     base.update(over)
     return base
@@ -182,8 +177,33 @@ async def test_pending_resubmit_reissues_and_old_link_dead(client, db_session, o
     assert (await verify(client, new)).json()["result"] == "already_confirmed"
 
 
+async def test_pending_resubmit_over_address_limit_keeps_live_link(client, db_session, outbox, open_event):
+    for i in range(3):  # verify_email_per_address limit is 3
+        r = await client.post(reg_url(open_event), json=reg_payload(name=f"Asha {'R' * (i + 1)}"))
+        assert r.status_code == 202
+    assert len(outbox.outbox) == 3
+    last = link_token(outbox.outbox[-1].text)
+    r = await client.post(reg_url(open_event), json=reg_payload(name="Changed Name"))
+    assert r.status_code == 202 and r.json() == {"status": "check_email"}
+    assert len(outbox.outbox) == 3  # no mail over the limit...
+    reg = (await db_session.scalars(select(Registration))).one()
+    await db_session.refresh(reg)
+    assert reg.name == "Asha RRR"  # ...and the row is untouched
+    assert (await verify(client, last)).json() == {"kind": "registration", "result": "confirmed"}
+
+
+async def test_pending_resubmit_resets_purge_clock(client, db_session, outbox, open_event):
+    await client.post(reg_url(open_event), json=reg_payload())
+    reg = (await db_session.scalars(select(Registration))).one()
+    reg.created_at = _now() - timedelta(hours=47)
+    await db_session.flush()
+    await client.post(reg_url(open_event), json=reg_payload(name="Asha R"))
+    await db_session.refresh(reg)
+    assert reg.created_at > _now() - timedelta(minutes=5)
+
+
 async def test_too_fast_422_not_silent(client, open_event):
-    r = await client.post(reg_url(open_event), json=reg_payload(form_started_at=now_ms() - 1000))
+    r = await client.post(reg_url(open_event), json=reg_payload(form_elapsed_ms=1000))
     assert r.status_code == 422 and r.json()["error"]["code"] == "TOO_FAST"
 
 

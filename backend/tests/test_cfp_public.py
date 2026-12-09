@@ -1,5 +1,4 @@
 import re
-import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -53,7 +52,7 @@ def proposal_payload(**over):
         "recording_consent": True,
         "announcements_opt_in": False,
         "website": "",
-        "form_started_at": int(time.time() * 1000) - 10_000,
+        "form_elapsed_ms": 10_000,
     }
     base.update(over)
     return base
@@ -80,7 +79,7 @@ async def submit_and_verify(client, outbox, call, **over):
 
 
 async def test_submit_creates_pending_and_sends_verify_without_user_text(client, db_session, outbox, open_cfp):
-    payload = proposal_payload(name="Evil https://phish.example", title="Click http://phish.example now")
+    payload = proposal_payload(name="Evil https://phish.example", title="Click now")
     r = await client.post(url(open_cfp), json=payload)
     assert r.status_code == 202 and r.json() == {"status": "check_email"}
     mail = outbox.outbox[0]
@@ -95,6 +94,16 @@ async def test_submit_creates_pending_and_sends_verify_without_user_text(client,
     assert p.announcements_opt_in_requested is False
 
 
+@pytest.mark.parametrize("title", [
+    "Click http://phish.example now", "See https://x.in", "Visit www.evil.example", "Go to evil.com today",
+])
+async def test_title_with_link_rejected(client, db_session, outbox, open_cfp, title):
+    r = await client.post(url(open_cfp), json=proposal_payload(title=title))
+    assert r.status_code == 422
+    assert r.json()["error"]["fields"]["title"] == "Please remove links from the title."
+    assert await count(db_session) == 0 and outbox.outbox == []
+
+
 async def test_honeypot_silent(client, db_session, outbox, open_cfp):
     r = await client.post(url(open_cfp), json=proposal_payload(website="http://spam"))
     assert r.status_code == 202 and r.json() == {"status": "check_email"}
@@ -103,7 +112,7 @@ async def test_honeypot_silent(client, db_session, outbox, open_cfp):
 
 
 async def test_too_fast_returns_422(client, open_cfp):
-    r = await client.post(url(open_cfp), json=proposal_payload(form_started_at=int(time.time() * 1000)))
+    r = await client.post(url(open_cfp), json=proposal_payload(form_elapsed_ms=500))
     assert r.status_code == 422 and r.json()["error"]["code"] == "TOO_FAST"
 
 
@@ -279,3 +288,11 @@ async def test_withdraw_rejects_verify_token(client, outbox, open_cfp):
     await client.post(url(open_cfp), json=proposal_payload())
     r = await client.post(f"{API}/proposals/withdraw", json={"token": raw_token(outbox.outbox[0])})
     assert r.status_code == 400 and r.json()["error"]["code"] == "TOKEN_INVALID"
+
+
+async def test_time_trap_ignores_client_clock_skew(client, open_cfp):
+    # Only the elapsed time matters; a client clock hours off is irrelevant.
+    r = await client.post(url(open_cfp), json=proposal_payload(form_elapsed_ms=10_000))
+    assert r.status_code == 202
+    r = await client.post(url(open_cfp), json=proposal_payload(form_elapsed_ms=-1))
+    assert r.status_code == 422 and r.json()["error"]["code"] == "TOO_FAST"

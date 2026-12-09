@@ -22,6 +22,8 @@ export const TOPICS = [
 export const charCount = (s) => [...(s ?? '')].length
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// Same as the API's link rule (backend src/common/text.py _URL_RE).
+const LINK = /https?:\/\/|www\.|\S\.(com|in|org|net|io|xyz|co|ly|me|app)\b/i
 const str = (v) => (typeof v === 'string' ? v : '')
 
 function required(errors, form, key, label) {
@@ -54,6 +56,7 @@ export function validateProposal(form) {
   const errors = {}
   common(errors, form)
   required(errors, form, 'title', 'Title')
+  if (!errors.title && LINK.test(str(form.title))) errors.title = 'Please remove links from the title.'
   required(errors, form, 'abstract', 'Abstract')
   required(errors, form, 'bio', 'Bio')
   if (!form.format) errors.format = 'Choose a format.'

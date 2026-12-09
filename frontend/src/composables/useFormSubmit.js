@@ -26,7 +26,8 @@ export function useFormSubmit({ validate, send, unavailable }) {
     }
     sending.value = true
     try {
-      await send(form, startedAt)
+      // Elapsed time on the client clock only; the API's time trap never compares clocks.
+      await send(form, Date.now() - startedAt)
       done.value = true
     } catch (e) {
       if (!(e instanceof ApiError)) formError.value = 'Something went wrong. Please try again.'

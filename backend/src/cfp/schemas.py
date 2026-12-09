@@ -4,7 +4,7 @@ from pydantic import BaseModel, EmailStr, Field, HttpUrl, field_validator
 
 from src.cfp.models import ProposalFormat, ProposalLevel
 from src.cfp.topics import TOPICS
-from src.common.text import clean_name, normalize_email
+from src.common.text import clean_name, has_link, normalize_email
 
 
 class ProposalIn(BaseModel):
@@ -22,7 +22,7 @@ class ProposalIn(BaseModel):
     recording_consent: bool
     announcements_opt_in: bool = False
     website: str = ""
-    form_started_at: int
+    form_elapsed_ms: int  # client-measured time from showing the form to submit
 
     @field_validator("name", "title", "abstract", "bio", "co_speakers", mode="before")
     @classmethod
@@ -41,6 +41,14 @@ class ProposalIn(BaseModel):
         if not cleaned:
             raise ValueError("Please enter your name.")
         return cleaned
+
+    @field_validator("title")
+    @classmethod
+    def _title(cls, v: str) -> str:
+        # The title is quoted in proposal emails, so it must not carry links.
+        if has_link(v):
+            raise ValueError("Please remove links from the title.")
+        return v
 
     @field_validator("co_speakers")
     @classmethod

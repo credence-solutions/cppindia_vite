@@ -150,13 +150,13 @@ const form = reactive({
 const { sending, done, formError, fieldErrors, submit } = useFormSubmit({
   validate: validateProposal,
   unavailable: `Online submission is temporarily unavailable. Email ${SITE.email}`,
-  send: (f, startedAt) => {
+  send: (f, elapsedMs) => {
     const payload = {
       name: f.name.trim(), email: f.email.trim(), title: f.title.trim(),
       abstract: f.abstract.trim(), format: f.format, level: f.level, bio: f.bio.trim(),
       topics: f.topics, coc_accepted: f.coc_accepted,
       recording_consent: f.recording_consent, announcements_opt_in: f.announcements_opt_in,
-      website: f.website, form_started_at: startedAt,
+      website: f.website, form_elapsed_ms: elapsedMs,
     }
     if (f.co_speakers.trim()) payload.co_speakers = f.co_speakers.trim()
     if (f.previous_talks_url.trim()) payload.previous_talks_url = f.previous_talks_url.trim()

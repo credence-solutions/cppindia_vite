@@ -156,12 +156,12 @@ const form = reactive({
 const { sending, done, formError, fieldErrors, submit } = useFormSubmit({
   validate: validateRegistration,
   unavailable: `Online registration is temporarily unavailable. Email ${SITE.email}`,
-  send: (f, startedAt) => {
+  send: (f, elapsedMs) => {
     const payload = {
       name: f.name.trim(), email: f.email.trim(),
       coc_accepted: f.coc_accepted, recording_consent: f.recording_consent,
       announcements_opt_in: f.announcements_opt_in,
-      website: f.website, form_started_at: startedAt,
+      website: f.website, form_elapsed_ms: elapsedMs,
     }
     if (f.organisation.trim()) payload.organisation = f.organisation.trim()
     if (f.experience_level) payload.experience_level = f.experience_level

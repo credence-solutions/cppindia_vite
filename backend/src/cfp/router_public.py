@@ -34,7 +34,7 @@ async def create_proposal(
     db: AsyncSession = Depends(get_db),
     sender: EmailSender = Depends(get_email_sender),
 ):
-    if check_form_guard(body.website, body.form_started_at) == "ok":
+    if check_form_guard(body.website, body.form_elapsed_ms) == "ok":
         await submit_proposal(db, sender, slug, body, client_ip(request))
     return JSONResponse({"status": "check_email"}, status_code=202)
 

@@ -36,6 +36,11 @@ def single_address(raw: str) -> str | None:
     return addr
 
 
+def has_link(text: str) -> bool:
+    """True when `text` contains anything that looks like a link (same rule as clean_name)."""
+    return bool(_URL_RE.search(text or ""))
+
+
 def clean_name(raw: str, max_len: int = 80) -> str:
     # Whitespace controls become spaces first so "a\nb" stays two words.
     spaced = re.sub(r"\s", " ", raw)

@@ -219,3 +219,36 @@ async def test_lifespan_runs_without_scheduler_in_test(monkeypatch):
     async with app.router.lifespan_context(app):
         pass
     assert started == []
+
+
+async def test_lifespan_does_not_wait_for_announcement_resume(monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    from src.main import app
+
+    resume_started = asyncio.Event()
+    resume_cancelled = []
+
+    async def slow_resume():
+        resume_started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            resume_cancelled.append(1)
+            raise
+
+    stopped = []
+
+    async def fake_stop(task):
+        stopped.append(task)
+
+    monkeypatch.setattr("src.main.get_settings", lambda: SimpleNamespace(environment="dev"))
+    monkeypatch.setattr("src.main.resume_announcements", slow_resume)
+    monkeypatch.setattr("src.main.start_scheduler", lambda: "sched")
+    monkeypatch.setattr("src.main.stop_scheduler", fake_stop)
+    t0 = time.monotonic()
+    async with app.router.lifespan_context(app):
+        assert time.monotonic() - t0 < 1  # startup did not wait for the resume
+        await asyncio.wait_for(resume_started.wait(), 1)  # ...but it is running
+    assert resume_cancelled == [1] and stopped == ["sched"]

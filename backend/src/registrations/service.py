@@ -118,6 +118,9 @@ async def submit_registration(
 
     mail: tuple[str, dict, Registration] | None = None
     reg = await _find_active(db, event.id, body.email)
+    # Decide before touching anything: over the per-address limit no mail goes out, so a
+    # pending row and its live verify link must be left exactly as they are.
+    allowed = check_address_limit(body.email)
     if reg is not None and reg.status == RegistrationStatus.confirmed:
         raw = await _issue_cancel_token(db, reg, event)
         mail = (
@@ -130,7 +133,11 @@ async def submit_registration(
             reg,
         )
     elif reg is not None:
+        if not allowed:
+            await db.rollback()  # release the row lock; same 202, nothing changed
+            return
         _apply_fields(reg, body, ip)
+        reg.created_at = _now()  # a fresh link was just mailed: restart the pending-purge clock
         raw = await _issue_verify_token(db, reg)
         mail = ("verify_registration", {"event_title": event.title, "link": f"{_site()}/verify?t={raw}"}, reg)
     else:
@@ -151,7 +158,7 @@ async def submit_registration(
     await db.commit()
 
     template, context, reg = mail
-    if check_address_limit(body.email):
+    if allowed:
         await send_email(
             db,
             sender,

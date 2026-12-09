@@ -47,3 +47,11 @@ test('proposal requires title, abstract, bio, format and level', () => {
   const e = validateProposal({ ...validProposal(), title: '', abstract: '', bio: '', format: '', level: '' })
   for (const k of ['title', 'abstract', 'bio', 'format', 'level']) assert.ok(e[k], k)
 })
+
+test('proposal title with a link is rejected (mirrors the API)', () => {
+  const base = validProposal()
+  for (const title of ['Click http://phish.example now', 'See https://x.in', 'Visit www.evil.example', 'Go to evil.com today']) {
+    assert.equal(validateProposal({ ...base, title }).title, 'Please remove links from the title.', title)
+  }
+  assert.deepEqual(validateProposal({ ...base, title: 'Modern C++ in Node.js land: std::format' }), {})
+})

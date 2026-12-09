@@ -16,7 +16,7 @@ class RegistrationIn(BaseModel):
     recording_consent: bool
     announcements_opt_in: bool = False
     website: str = ""
-    form_started_at: int
+    form_elapsed_ms: int  # client-measured time from showing the form to submit
 
     @field_validator("name", "organisation", "heard_from", mode="before")
     @classmethod
