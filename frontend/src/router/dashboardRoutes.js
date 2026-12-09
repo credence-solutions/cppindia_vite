@@ -49,6 +49,36 @@ export default [
         component: () => import('@/views/Dashboard/CfpCallsView.vue'),
         meta: { requiresStaff: true, permission: 'cfp.manage', title: 'CFP calls | CppIndia' },
       },
+      {
+        path: 'events',
+        name: 'DashboardEvents',
+        component: () => import('@/views/Dashboard/EventsView.vue'),
+        meta: { requiresStaff: true, permission: 'registration.view', title: 'Events | CppIndia' },
+      },
+      {
+        path: 'events/:id',
+        name: 'DashboardEventDetail',
+        component: () => import('@/views/Dashboard/EventDetailView.vue'),
+        meta: { requiresStaff: true, permission: 'registration.view', title: 'Event | CppIndia' },
+      },
+      {
+        path: 'announcements',
+        name: 'DashboardAnnouncements',
+        component: () => import('@/views/Dashboard/AnnouncementsView.vue'),
+        meta: { requiresStaff: true, permission: 'announcement.send', title: 'Announcements | CppIndia' },
+      },
+      {
+        path: 'staff',
+        name: 'DashboardStaff',
+        component: () => import('@/views/Dashboard/StaffView.vue'),
+        meta: { requiresStaff: true, permission: 'staff.manage', title: 'Staff | CppIndia' },
+      },
+      {
+        path: 'audit',
+        name: 'DashboardAuditLog',
+        component: () => import('@/views/Dashboard/AuditView.vue'),
+        meta: { requiresStaff: true, permission: 'audit.view', title: 'Audit log | CppIndia' },
+      },
     ],
   },
 ]

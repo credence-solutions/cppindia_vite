@@ -72,3 +72,17 @@ test('download returns blob and filename', async () => {
   assert.equal(filename, 'regs.csv')
   assert.equal(await blob.text(), 'a,b')
 })
+
+test('download keeps a plain filename containing % verbatim', async () => {
+  const fetchImpl = async () =>
+    new Response('a', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="100%.csv"' } })
+  const { filename } = await createApiClient({ fetchImpl }).download('/x')
+  assert.equal(filename, '100%.csv')
+})
+
+test('download decodes an RFC 5987 filename*', async () => {
+  const fetchImpl = async () =>
+    new Response('a', { status: 200, headers: { 'Content-Disposition': "attachment; filename*=UTF-8''caf%C3%A9.csv" } })
+  const { filename } = await createApiClient({ fetchImpl }).download('/x')
+  assert.equal(filename, 'café.csv')
+})

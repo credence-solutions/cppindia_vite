@@ -119,6 +119,15 @@ async def list_events(
     return out
 
 
+@router.get("/events/{event_id}")
+async def get_event_detail(
+    event_id: str = EVENT_ID,
+    _: CurrentStaff = Depends(require_permission("registration.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    return _event_payload(await _get_event(db, event_id))
+
+
 @router.put("/events/{event_id}")
 async def upsert_event(
     body: EventIn,

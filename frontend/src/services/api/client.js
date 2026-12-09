@@ -84,8 +84,20 @@ export function createApiClient({
     async download(path) {
       const res = await send('GET', path)
       const disposition = res.headers.get('Content-Disposition') || ''
-      const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
-      return { blob: await res.blob(), filename: match ? decodeURIComponent(match[1]) : null }
+      // filename*=UTF-8''... is percent-encoded; a plain filename="..." is literal.
+      let filename = null
+      const ext = /filename\*=(?:UTF-8|utf-8)''([^;]+)/i.exec(disposition)
+      if (ext) {
+        try {
+          filename = decodeURIComponent(ext[1].trim())
+        } catch {
+          filename = ext[1].trim()
+        }
+      } else {
+        const plain = /filename="?([^";]+)"?/i.exec(disposition)
+        if (plain) filename = plain[1]
+      }
+      return { blob: await res.blob(), filename }
     },
   }
 }

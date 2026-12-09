@@ -317,3 +317,13 @@ async def test_cancelled_notice_closes_registration(staff_client, db_session, ou
     assert r.status_code == 409 and r.json()["error"]["code"] == "REGISTRATION_NOT_OPEN"
     audits = (await db_session.scalars(select(AuditLog).where(AuditLog.action == "event.notify_change"))).all()
     assert any(a.details.get("registration_disabled") is True for a in audits)
+
+
+async def test_get_event_detail_returns_settings(staff_client, db_session):
+    ev = await make_event(db_session, join_url=None)
+    mod = await staff_client(Role.moderator)
+    r = await mod.get(f"{A}/events/{ev.id}")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["id"] == ev.id and body["location_text"] == "Online" and "ends_at" in body
+    assert (await mod.get(f"{A}/events/nope-nope")).status_code == 404
