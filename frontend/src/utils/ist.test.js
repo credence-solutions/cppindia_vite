@@ -16,3 +16,9 @@ test('formatIst renders a readable IST label', () => {
   assert.equal(formatIst('2027-01-14T13:30:00Z'), 'Thu, 14 Jan 2027, 7:00 PM IST')
   assert.equal(formatIst('2027-01-14T06:30:00Z'), 'Thu, 14 Jan 2027, 12:00 PM IST')
 })
+
+test('empty IST input converts to null (optional datetime fields)', () => {
+  assert.equal(istInputToUtcIso(''), null)
+  assert.equal(istInputToUtcIso(null), null)
+  assert.equal(istInputToUtcIso(undefined), null)
+})

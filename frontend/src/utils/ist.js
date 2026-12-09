@@ -7,7 +7,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const pad = (n) => String(n).padStart(2, '0')
 
 // '2027-01-14T19:00' (IST wall time) -> '2027-01-14T13:30:00.000Z'
+// Empty input (an optional field left blank) -> null.
 export function istInputToUtcIso(local) {
+  if (!local) return null
   const [, y, mo, d, h, mi] = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local)
   return new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi) - IST_OFFSET_MS).toISOString()
 }

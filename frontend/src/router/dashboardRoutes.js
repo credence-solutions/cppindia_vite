@@ -31,6 +31,24 @@ export default [
         component: () => import('@/views/Dashboard/ResetPasswordView.vue'),
         meta: { public: true, title: 'Reset password | CppIndia' },
       },
+      {
+        path: 'proposals',
+        name: 'DashboardProposals',
+        component: () => import('@/views/Dashboard/ProposalsView.vue'),
+        meta: { requiresStaff: true, permission: 'proposal.view', title: 'Proposals | CppIndia' },
+      },
+      {
+        path: 'proposals/:id',
+        name: 'DashboardProposalDetail',
+        component: () => import('@/views/Dashboard/ProposalDetailView.vue'),
+        meta: { requiresStaff: true, permission: 'proposal.view', title: 'Proposal | CppIndia' },
+      },
+      {
+        path: 'cfp',
+        name: 'DashboardCfpCalls',
+        component: () => import('@/views/Dashboard/CfpCallsView.vue'),
+        meta: { requiresStaff: true, permission: 'cfp.manage', title: 'CFP calls | CppIndia' },
+      },
     ],
   },
 ]
