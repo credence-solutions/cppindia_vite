@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit.service import record_audit
@@ -27,7 +27,7 @@ from src.auth.totp import (
     new_totp_secret,
     provisioning_uri,
     qr_svg,
-    verify_totp,
+    totp_step,
 )
 from src.common.errors import APIError
 from src.common.rate_limit import rate_limit
@@ -200,6 +200,28 @@ async def login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_
     return {"step": "totp", "login_token": token}
 
 
+async def _claim_totp_step(db: AsyncSession, user: StaffUser, step: int | None) -> bool:
+    """Record `step` as used; False if it (or a later step) was already used.
+
+    A conditional UPDATE, so two concurrent requests with the same code cannot both win.
+    """
+    if step is None:
+        return False
+    res = await db.execute(
+        update(StaffUser)
+        .where(
+            StaffUser.id == user.id,
+            or_(StaffUser.last_totp_step.is_(None), StaffUser.last_totp_step < step),
+        )
+        .values(last_totp_step=step)
+        .execution_options(synchronize_session=False)
+    )
+    if res.rowcount != 1:
+        return False
+    user.last_totp_step = step
+    return True
+
+
 @router.post("/totp", dependencies=[Depends(rate_limit("login_per_ip"))])
 async def login_totp(body: TotpIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     raw_id = unsign_value(body.login_token, secret=get_settings().session_secret, salt=_LOGIN_SALT)
@@ -222,10 +244,11 @@ async def login_totp(body: TotpIn, request: Request, response: Response, db: Asy
             APIError(403, "TOTP_NOT_ENROLLED", "Finish setting up your account from the invite email."),
         )
     try:
-        valid = verify_totp(decrypt_secret(user.totp_secret), body.code)
+        step = totp_step(decrypt_secret(user.totp_secret), body.code)
     except InvalidToken:
         logger.error("Cannot decrypt TOTP secret for staff user %s; key rotated or data corrupt", user.id)
-        valid = False
+        step = None
+    valid = await _claim_totp_step(db, user, step)
     if not valid:
         await _fail(db, user, "bad_totp", request, bad_code, count=True)
     user.failed_logins = 0
@@ -343,7 +366,7 @@ async def invite_accept(body: InviteAcceptIn, request: Request, db: AsyncSession
     except InvalidToken:
         logger.error("Cannot decrypt pending TOTP secret for staff user %s", user.id)
         raise _invalid_link()
-    if not verify_totp(secret, body.code):
+    if not await _claim_totp_step(db, user, totp_step(secret, body.code)):
         raise APIError(401, "INVALID_CODE", "That code is incorrect.")
     user.password_hash = hash_password(body.password)
     user.totp_enabled = True

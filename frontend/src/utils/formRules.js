@@ -67,6 +67,3 @@ export function validateProposal(form) {
   if ((form.topics || []).length > LIMITS.topics) errors.topics = `Choose at most ${LIMITS.topics} topics.`
   return errors
 }
-
-// The backend may prefix pydantic messages with "Value error, ".
-export const cleanMessage = (m) => String(m ?? '').replace(/^Value error,\s*/, '')

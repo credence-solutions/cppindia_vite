@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timezone
 from typing import TypeVar
@@ -6,7 +8,7 @@ from typing import TypeVar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.common.text import normalize_email
+from src.common.text import normalize_email, single_address
 from src.common.tokens import sign_value
 from src.config import get_config
 from src.email.models import (
@@ -21,6 +23,40 @@ from src.email.templates import STAFF_TEMPLATES, TEMPLATES, render
 from src.settings import get_settings
 
 T = TypeVar("T")
+
+logger = logging.getLogger(__name__)
+
+_ADDRESS_RE = re.compile(r"\S+@\S+")
+_INVALID_RECIPIENT = "Invalid recipient address."
+
+
+def safe_error(exc: BaseException) -> str:
+    """Exception class + SMTP code(s) + message, with every address redacted.
+
+    The log's `error` is visible to moderators, so it must never carry an address.
+    """
+    codes: list[str] = []
+    code = getattr(exc, "smtp_code", None)
+    if code is not None:
+        codes.append(str(code))
+    recipients = getattr(exc, "recipients", None)
+    if isinstance(recipients, dict):
+        codes.extend(str(v[0]) for v in recipients.values() if isinstance(v, tuple) and v)
+    text = str(exc)
+    if isinstance(recipients, dict):
+        text = ""  # the str() of SMTPRecipientsRefused is the recipients dict itself
+    else:
+        detail = getattr(exc, "smtp_error", None)
+        if isinstance(detail, bytes):
+            text = detail.decode("utf-8", "replace")
+    text = _ADDRESS_RE.sub("[redacted]", " ".join(text.split()))
+    parts = [type(exc).__name__]
+    if codes:
+        parts.append(" ".join(dict.fromkeys(codes)))
+    out = " ".join(parts)
+    if text:
+        out = f"{out}: {text}"
+    return out[:500]
 
 
 def unsubscribe_token(email: str) -> str:
@@ -77,7 +113,9 @@ async def send_email(
 ) -> EmailLog:
     """Every send goes through here. Call after the business commit; never raises on delivery failure."""
     kind = TEMPLATES[template]
-    email = normalize_email(to)
+    valid = single_address(to)
+    # An invalid value is logged (whitespace collapsed, so no CR/LF) but never delivered.
+    email = valid or " ".join(normalize_email(to or "").split())[:320]
     if log_row is None:
         log_row = EmailLog(
             email=email, template=template, related_type=related_type,
@@ -85,6 +123,12 @@ async def send_email(
         )
         db.add(log_row)
     log_row.error = None
+    if valid is None:
+        log_row.status = EmailStatus.failed
+        log_row.error = _INVALID_RECIPIENT
+        logger.warning("Email %s not sent: invalid recipient address", template)
+        await db.commit()
+        return log_row
 
     pref = await get_preference(db, email)
     skip: EmailStatus | None = None
@@ -110,6 +154,13 @@ async def send_email(
 
     try:
         subject, text, html = render(template, ctx)
+    except Exception as exc:  # a template bug: loud in the logs, never breaks the caller
+        logger.exception("Email template %s failed to render", template)
+        log_row.status = EmailStatus.failed
+        log_row.error = safe_error(exc)
+        await db.commit()
+        return log_row
+    try:
         message_id = await sender.deliver(
             OutgoingEmail(email, subject, text, html, headers, list(attachments))
         )
@@ -117,7 +168,8 @@ async def send_email(
         log_row.provider_message_id = message_id
     except Exception as exc:  # delivery must never break the caller
         log_row.status = EmailStatus.failed
-        log_row.error = (str(exc) or type(exc).__name__)[:500]
+        log_row.error = safe_error(exc)
+        logger.warning("Email %s delivery failed: %s", template, log_row.error)
     await db.commit()
     return log_row
 

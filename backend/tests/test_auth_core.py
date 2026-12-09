@@ -173,3 +173,16 @@ async def test_session_helpers_do_not_commit(db_session):
     await revoke_all_sessions(db_session, user.id)
     db_session.commit.assert_not_called()
     assert raw
+
+
+def test_totp_step_returns_matching_step():
+    from src.auth.totp import totp_step
+
+    s = new_totp_secret()
+    t = pyotp.TOTP(s)
+    now = datetime.now(timezone.utc)
+    assert totp_step(s, t.at(now), now) == t.timecode(now)
+    assert totp_step(s, t.at(now - timedelta(seconds=30)), now) == t.timecode(now) - 1
+    assert totp_step(s, t.at(now + timedelta(seconds=30)), now) == t.timecode(now) + 1
+    assert totp_step(s, t.at(now - timedelta(seconds=120)), now) is None
+    assert totp_step(s, "abcdef", now) is None

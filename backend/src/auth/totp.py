@@ -1,4 +1,6 @@
+import hmac
 import io
+from datetime import datetime, timezone
 
 import pyotp
 import segno
@@ -25,11 +27,25 @@ def decrypt_secret(s: str) -> str:
     return _fernet().decrypt(s.encode()).decode()
 
 
-def verify_totp(secret: str, code: str) -> bool:
+def totp_step(secret: str, code: str, now: datetime | None = None) -> int | None:
+    """The time step (within +-1 of now) whose code matches, or None.
+
+    Callers record the accepted step and refuse any step <= the last one, so a code
+    cannot be replayed within its validity window.
+    """
     code = code.strip()
     if not (code.isascii() and code.isdigit()):
-        return False
-    return pyotp.TOTP(secret).verify(code, valid_window=1)
+        return None
+    totp = pyotp.TOTP(secret)
+    current = totp.timecode(now or datetime.now(timezone.utc))
+    for step in (current - 1, current, current + 1):
+        if hmac.compare_digest(totp.generate_otp(step), code):
+            return step
+    return None
+
+
+def verify_totp(secret: str, code: str) -> bool:
+    return totp_step(secret, code) is not None
 
 
 def provisioning_uri(secret: str, email: str) -> str:

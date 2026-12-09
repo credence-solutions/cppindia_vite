@@ -1,6 +1,6 @@
 import uuid
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +12,7 @@ from src.auth.router import invite_staff, issue_invite, send_invite_email
 from src.auth.sessions import revoke_all_sessions
 from src.common.errors import APIError
 from src.common.request import client_ip
-from src.common.text import normalize_email
+from src.common.text import single_address
 from src.database import get_db
 from src.email.sender import EmailSender, get_email_sender
 
@@ -32,17 +32,17 @@ def _payload(u: StaffUser) -> dict:
 
 
 class InviteIn(BaseModel):
-    email: str
+    email: EmailStr
     name: str = Field(min_length=1, max_length=200)
     role: Role
 
-    @field_validator("email")
+    @field_validator("email", mode="before")
     @classmethod
-    def _email(cls, v: str) -> str:
-        v = normalize_email(v)
-        if "@" not in v or v.startswith("@") or v.endswith("@"):
+    def _email(cls, v: object) -> object:
+        # Exactly one plain address: no lists, display names or CR/LF.
+        if not isinstance(v, str) or single_address(v) is None:
             raise ValueError("Enter a valid email address.")
-        return v
+        return single_address(v)
 
 
 class PatchIn(BaseModel):
@@ -153,6 +153,7 @@ async def reset_2fa(
         raise APIError(409, "CANNOT_MODIFY_SELF", "You cannot reset your own 2FA.")
     target.totp_secret = None
     target.totp_enabled = False
+    target.last_totp_step = None
     target.password_hash = None
     target.failed_logins = 0
     target.locked_until = None

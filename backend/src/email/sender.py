@@ -3,10 +3,16 @@ import smtplib
 import uuid
 from dataclasses import dataclass, field
 from email.message import EmailMessage
+from email.policy import SMTP
 from email.utils import make_msgid
 from typing import Protocol
 
 from src.settings import get_settings
+
+# Bodies are encoded under the SMTP policy (CRLF, 78-char lines). The finished message
+# is then serialized without header folding so a long List-Unsubscribe URL is emitted
+# verbatim rather than RFC 2047-encoded (mail clients would not recognise it).
+_SERIALIZE_POLICY = SMTP.clone(max_line_length=None)
 
 
 @dataclass
@@ -35,7 +41,7 @@ class EmailSender(Protocol):
 class SmtpEmailSender:
     def build_message(self, msg: OutgoingEmail) -> EmailMessage:
         s = get_settings()
-        m = EmailMessage()
+        m = EmailMessage(policy=SMTP)
         m["From"] = s.mail_from
         m["Reply-To"] = s.mail_reply_to
         m["To"] = msg.to
@@ -49,6 +55,7 @@ class SmtpEmailSender:
             maintype, _, subtype = a.mime_type.partition("/")
             m.add_attachment(a.content, maintype=maintype, subtype=subtype or "octet-stream",
                              filename=a.filename)
+        m.policy = _SERIALIZE_POLICY
         return m
 
     def _send(self, m: EmailMessage) -> None:

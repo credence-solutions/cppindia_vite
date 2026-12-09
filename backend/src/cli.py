@@ -10,7 +10,7 @@ from src.auth.router import invite_staff
 from src.common.errors import APIError
 from src.database import SessionLocal, engine
 from src.cfp.models import CfpCall
-from src.common.text import normalize_email
+from src.common.text import normalize_email, single_address
 from src.email.sender import get_email_sender
 from src.events.models import Event
 from src.maintenance.retention import email_sha256, forget_email
@@ -18,6 +18,11 @@ from src.settings import get_settings
 
 
 async def _create_admin(email: str, name: str) -> int:
+    valid = single_address(email)
+    if valid is None:
+        print("Error: --email must be a single valid email address.", file=sys.stderr)
+        return 1
+    email = valid
     try:
         async with SessionLocal() as db:
             url = await invite_staff(
@@ -25,12 +30,12 @@ async def _create_admin(email: str, name: str) -> int:
             )
     except APIError as e:
         if e.code == "STAFF_EXISTS":
-            print(f"Error: a staff user with email {email.strip().lower()} already exists.", file=sys.stderr)
+            print(f"Error: a staff user with email {email} already exists.", file=sys.stderr)
             return 1
         raise
     finally:
         await engine.dispose()
-    print(f"Invite sent to {email.strip().lower()}. Invite link:\n{url}")
+    print(f"Invite sent to {email}. Invite link:\n{url}")
     return 0
 
 

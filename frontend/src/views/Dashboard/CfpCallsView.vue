@@ -65,7 +65,6 @@ import { useHead } from '@/composables/useHead'
 import { ApiError } from '@/services/api'
 import { listCfps, createCfp, updateCfp } from '@/services/api/dashboard'
 import { formatIst, istInputToUtcIso, utcIsoToIstInput } from '@/utils/ist'
-import { cleanMessage } from '@/utils/formRules'
 import { cardClass, errorText, inputClass } from './authUi'
 
 useHead({ title: 'CFP calls | CppIndia', robots: 'noindex' })
@@ -131,7 +130,7 @@ async function save() {
     await load()
   } catch (e) {
     if (e instanceof ApiError && e.fields && Object.keys(e.fields).length) {
-      for (const [k, v] of Object.entries(e.fields)) fieldErrors[k] = cleanMessage(Array.isArray(v) ? v[0] : v)
+      for (const [k, v] of Object.entries(e.fields)) fieldErrors[k] = Array.isArray(v) ? v[0] : v
       formError.value = 'Please fix the highlighted fields.'
     } else if (e instanceof ApiError && e.code === 'CFP_EXISTS') {
       fieldErrors.slug = 'A CFP call with this slug already exists.'

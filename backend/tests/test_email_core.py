@@ -159,3 +159,76 @@ def test_smtp_message_build():
     assert m["To"] == "a@b.com" and m["X-Y"] == "z"
     assert m["Message-ID"].endswith("@cppindia.co.in>")
     assert [p.get_filename() for p in m.iter_attachments()] == ["a.ics"]
+
+
+def test_list_unsubscribe_headers_emitted_verbatim():
+    url = "http://localhost:5173/api/v1/public/unsubscribe/one-click?t=" + "A" * 120 + ".abc_DEF-123"
+    msg = OutgoingEmail("a@b.com", "Sub", "text", "<p>html</p>",
+                        {"List-Unsubscribe": f"<{url}>",
+                         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}, [])
+    raw = SmtpEmailSender().build_message(msg).as_bytes()
+    lines = raw.split(b"\r\n") if b"\r\n" in raw else raw.split(b"\n")
+    assert f"List-Unsubscribe: <{url}>".encode() in lines
+    assert b"List-Unsubscribe-Post: List-Unsubscribe=One-Click" in lines
+    assert b"=?utf-8?" not in raw
+
+
+@pytest.mark.parametrize("to", [
+    "a@b.com, c@d.com",
+    "a@b.com,c@d.com",
+    "a@b.com;c@d.com",
+    "a@b.com\r\nBcc: e@f.com",
+    "a@b.com\nBcc: e@f.com",
+    "Name <a@b.com>",
+    "a b@c.com",
+    "nope",
+    "",
+])
+async def test_send_email_rejects_anything_but_one_address(db_session, outbox, to):
+    log = await send_email(db_session, outbox, to=to, template="password_reset", context={"link": "x"})
+    assert log.status == EmailStatus.failed
+    assert log.error == "Invalid recipient address."
+    assert outbox.outbox == []
+    assert "\r" not in log.email and "\n" not in log.email
+
+
+async def test_render_failure_logged_with_traceback(db_session, outbox, caplog):
+    import logging
+
+    caplog.set_level(logging.ERROR, logger="src.email.service")
+    log = await send_email(db_session, outbox, to="who@x.in", template="password_reset", context={})
+    assert log.status == EmailStatus.failed and log.error
+    recs = [r for r in caplog.records if r.name == "src.email.service"]
+    assert recs and recs[0].exc_info is not None
+    assert "password_reset" in recs[0].getMessage()
+    assert all("who@x.in" not in r.getMessage() for r in recs)
+
+
+class _RaisingSender:
+    def __init__(self, exc):
+        self.exc = exc
+
+    async def deliver(self, msg):
+        raise self.exc
+
+
+async def test_delivery_error_is_sanitized(db_session):
+    log = await send_email(db_session, _RaisingSender(RuntimeError("550 5.1.1 <victim@x.in> unknown user")),
+                           to="victim@x.in", template="password_reset", context={"link": "x"})
+    assert log.status == EmailStatus.failed
+    assert "victim@x.in" not in log.error and "@" not in log.error
+    assert log.error.startswith("RuntimeError")
+
+
+async def test_smtp_error_keeps_class_and_code(db_session):
+    import smtplib
+
+    exc = smtplib.SMTPRecipientsRefused({"victim@x.in": (550, b"5.1.1 victim@x.in: no such user")})
+    log = await send_email(db_session, _RaisingSender(exc), to="victim@x.in",
+                           template="password_reset", context={"link": "x"})
+    assert "victim@x.in" not in log.error and "@" not in log.error
+    assert log.error.startswith("SMTPRecipientsRefused") and "550" in log.error
+    exc2 = smtplib.SMTPDataError(554, b"rejected for bob@evil.example")
+    log2 = await send_email(db_session, _RaisingSender(exc2), to="victim@x.in",
+                            template="password_reset", context={"link": "x"})
+    assert log2.error.startswith("SMTPDataError") and "554" in log2.error and "@" not in log2.error

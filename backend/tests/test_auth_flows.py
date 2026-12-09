@@ -270,3 +270,38 @@ async def test_locked_account_wrong_password_looks_like_unknown_email(client, db
     await db_session.refresh(user)
     assert user.failed_logins == before
     assert (await _audits(db_session, "login.failed"))[-1].details["reason"] == "locked"
+
+
+async def test_totp_code_cannot_be_replayed(client, db_session):
+    user, secret = await make_staff(db_session, Role.admin, email="a@x.in")
+    code = pyotp.TOTP(secret).now()
+    tok = (await _login(client, "a@x.in")).json()["login_token"]
+    r = await client.post(f"{A}/totp", json={"login_token": tok, "code": code})
+    assert r.status_code == 200
+    await db_session.refresh(user)
+    assert user.last_totp_step is not None
+    tok = (await _login(client, "a@x.in")).json()["login_token"]
+    r = await client.post(f"{A}/totp", json={"login_token": tok, "code": code})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CODE"
+    await db_session.refresh(user)
+    assert user.failed_logins == 1
+    # an older (previous-step) code is also refused once a newer step was used
+    from datetime import datetime, timedelta, timezone
+
+    prev = pyotp.TOTP(secret).at(datetime.now(timezone.utc) - timedelta(seconds=30))
+    tok = (await _login(client, "a@x.in")).json()["login_token"]
+    r = await client.post(f"{A}/totp", json={"login_token": tok, "code": prev})
+    assert r.status_code == 401
+
+
+async def test_invite_accept_records_step_so_code_cannot_be_reused_for_login(client, db_session, outbox):
+    raw = await _invite(db_session, outbox)
+    await client.post(f"{A}/invite/start", json={"token": raw})
+    user = await db_session.scalar(select(StaffUser).where(StaffUser.email == "new@x.in"))
+    secret = decrypt_secret(user.totp_secret)
+    code = pyotp.TOTP(secret).now()
+    r = await client.post(f"{A}/invite/accept", json={"token": raw, "password": "a brand new passphrase", "code": code})
+    assert r.status_code == 204
+    tok = (await _login(client, "new@x.in", "a brand new passphrase")).json()["login_token"]
+    r = await client.post(f"{A}/totp", json={"login_token": tok, "code": code})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CODE"

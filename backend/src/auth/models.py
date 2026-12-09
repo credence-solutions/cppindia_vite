@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, Text
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Index, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.auth.permissions import Role
@@ -21,6 +21,8 @@ class StaffUser(UUIDPKMixin, TimestampMixin, Base):
     failed_logins: Mapped[int] = mapped_column(default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Last accepted TOTP time step: a code for this step or an earlier one is refused (no replay).
+    last_totp_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class StaffSession(TimestampMixin, Base):

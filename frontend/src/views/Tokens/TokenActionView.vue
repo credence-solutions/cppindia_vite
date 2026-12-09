@@ -45,7 +45,6 @@ import { ApiError } from '@/services/api'
 import {
   verifyToken, cancelRegistration, withdrawProposal, getUnsubscribe, unsubscribe,
 } from '@/services/api/public'
-import { cleanMessage } from '@/utils/formRules'
 
 const props = defineProps({
   action: { type: String, required: true, validator: (v) => ['verify', 'cancel', 'withdraw', 'unsubscribe'].includes(v) },
@@ -105,7 +104,7 @@ function fail(e) {
     if (e.code === 'TOKEN_EXPIRED') message.value = 'This link has expired. Please submit the form again.'
     else if (e.code === 'TOKEN_INVALID') message.value = "This link isn't valid."
     else if (e.code === 'NETWORK_ERROR') message.value = 'Could not reach the server. Please try again.'
-    else message.value = cleanMessage(e.message)
+    else message.value = e.message
   } else message.value = 'Something went wrong. Please try again.'
 }
 

@@ -218,3 +218,14 @@ async def test_audit_malformed_cursor_rejected(staff_client):
     for bad in ("garbage", "2031-01-01T00:00:00+00:00_notauuid", "notadate_" + "0" * 32):
         r = await admin.get("/api/v1/admin/audit", params={"before": bad})
         assert r.status_code == 422, bad
+
+
+async def test_invite_rejects_header_injection_and_lists(staff_client, outbox):
+    admin = await staff_client(Role.admin)
+    for email in ("a@x.in, b@x.in", "a@x.in\r\nBcc: b@x.in", "a@x.in;b@x.in", "A <a@x.in>"):
+        r = await admin.post(S, json={"email": email, "name": "N", "role": "moderator"})
+        assert r.status_code == 422, email
+        assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+        # pydantic's "Value error, " prefix is stripped by the handler
+        assert r.json()["error"]["fields"]["email"] == "Enter a valid email address."
+    assert outbox.outbox == []

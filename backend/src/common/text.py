@@ -1,5 +1,8 @@
 import re
 import unicodedata
+from email.utils import getaddresses
+
+from email_validator import EmailNotValidError, validate_email
 
 _URL_RE = re.compile(r"https?://|www\.|\S\.(com|in|org|net|io|xyz|co|ly|me|app)\b", re.IGNORECASE)
 # ZWNJ/ZWJ shape conjuncts in Indic scripts, so they are part of real names.
@@ -9,6 +12,28 @@ _EMAIL_RE = re.compile(r"\S+@\S+")
 
 def normalize_email(raw: str) -> str:
     return raw.strip().lower()
+
+
+_NOT_IN_ADDRESS = re.compile(r'[\s,;<>"()\[\]\\]')
+
+
+def single_address(raw: str) -> str | None:
+    """The normalized address if `raw` is exactly one plain address, else None.
+
+    Rejects lists (comma/semicolon), display names / angle brackets and any embedded
+    whitespace (CR/LF included), so a value can never smuggle extra recipients or headers.
+    """
+    addr = normalize_email(raw or "")
+    if not addr or _NOT_IN_ADDRESS.search(addr):
+        return None
+    parsed = getaddresses([addr])
+    if len(parsed) != 1 or parsed[0][1] != addr:
+        return None
+    try:
+        validate_email(addr, check_deliverability=False)
+    except EmailNotValidError:
+        return None
+    return addr
 
 
 def clean_name(raw: str, max_len: int = 80) -> str:

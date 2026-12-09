@@ -34,3 +34,15 @@ async def test_cli_create_admin_existing_email_exits_1(capsys, real_sessionmaker
     capsys.readouterr()
     assert await asyncio.to_thread(cli.main, argv) == 1
     assert "already exists" in capsys.readouterr().err
+
+
+async def test_cli_create_admin_rejects_invalid_email(capsys, real_sessionmaker, _memory_sender):
+    import asyncio
+
+    for bad in ("a@x.in, b@x.in", "a@x.in\r\nBcc: b@x.in", "nope"):
+        code = await asyncio.to_thread(cli.main, ["create-admin", "--email", bad, "--name", "Boss"])
+        assert code == 1
+        assert "valid email" in capsys.readouterr().err
+    assert _memory_sender.outbox == []
+    async with real_sessionmaker() as s:
+        assert (await s.scalar(select(StaffUser).where(StaffUser.name == "Boss"))) is None

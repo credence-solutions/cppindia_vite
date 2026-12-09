@@ -54,7 +54,11 @@ def install_error_handlers(app: FastAPI) -> None:
         fields: dict[str, str] = {}
         for err in exc.errors():
             loc = [str(p) for p in err["loc"] if p not in ("body", "query", "path")]
-            fields.setdefault(".".join(loc) or "_", err["msg"])
+            msg = str(err["msg"])
+            # A ValueError raised in a validator arrives as "Value error, <our message>".
+            if msg.startswith("Value error, "):
+                msg = msg[len("Value error, "):]
+            fields.setdefault(".".join(loc) or "_", msg)
         return error_response(422, "VALIDATION_ERROR", "Invalid request", fields)
 
     @app.exception_handler(Exception)

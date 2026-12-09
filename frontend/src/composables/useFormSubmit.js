@@ -1,6 +1,5 @@
 import { ref, reactive } from 'vue'
 import { ApiError } from '@/services/api'
-import { cleanMessage } from '@/utils/formRules'
 
 // Shared submit state for the public forms: validation, API field errors,
 // the "sending" lock and the unavailable / too-fast messages.
@@ -33,9 +32,9 @@ export function useFormSubmit({ validate, send, unavailable }) {
       if (!(e instanceof ApiError)) formError.value = 'Something went wrong. Please try again.'
       else if (e.code === 'NETWORK_ERROR') formError.value = unavailable
       else if (e.fields && Object.keys(e.fields).length) {
-        setErrors(Object.fromEntries(Object.entries(e.fields).map(([k, v]) => [k, cleanMessage(Array.isArray(v) ? v[0] : v)])))
+        setErrors(Object.fromEntries(Object.entries(e.fields).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])))
         formError.value = 'Please fix the highlighted fields.'
-      } else formError.value = cleanMessage(e.message)
+      } else formError.value = e.message
     } finally {
       sending.value = false
     }
