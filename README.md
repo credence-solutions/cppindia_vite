@@ -94,6 +94,16 @@ npm run format
 
 ---
 
+## Backend (dev)
+
+Event registration, Call for Speakers and the staff dashboard run on a small FastAPI + Postgres
+backend, used for local development only for now. Setup, day-to-day commands, tests and the
+Mailpit/pgAdmin URLs are in [`backend/README.md`](backend/README.md); the manual test walkthrough is
+[`docs/dev-test-checklist.md`](docs/dev-test-checklist.md). The live site keeps `VITE_FORMS_BACKEND`
+unset and behaves as before.
+
+---
+
 ## Design System — Nebula Dark
 
 Dark-first palette with 4 switchable themes (persisted via `localStorage`):
