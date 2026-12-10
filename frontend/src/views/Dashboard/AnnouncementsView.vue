@@ -1,60 +1,85 @@
 <template>
-  <div class="max-w-4xl">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold">Announcements</h1>
-      <button v-if="!draft" type="button" class="btn btn--primary" @click="startNew">New announcement</button>
-    </div>
+  <div class="dash-page">
+    <PageHeader title="Announcements" subtitle="Emails to people who opted in to CppIndia news. Every email gets an unsubscribe link.">
+      <template v-if="!draft" #actions>
+        <button type="button" class="btn btn--primary dash-btn-sm" @click="startNew">
+          <DashIcon name="plus" :size="16" /> New announcement
+        </button>
+      </template>
+    </PageHeader>
 
-    <p v-if="error" class="text-sm text-red-500 mt-4" role="alert">{{ error }}</p>
-    <p v-if="loading" class="text-sm text-ink-2 mt-4" role="status">Loading…</p>
-    <p v-if="notice" class="text-sm text-ink mt-4" role="status">{{ notice }}</p>
+    <p v-if="error" class="dash-alert dash-tone--danger" role="alert">{{ error }}</p>
+    <p v-if="notice" class="dash-alert dash-tone--success" role="status">{{ notice }}</p>
 
-    <form v-if="draft" :class="[cardClass, 'mt-6']" novalidate @submit.prevent="saveDraft">
-      <h2 class="text-lg font-semibold">{{ draft.id ? 'Edit draft' : 'New announcement' }}</h2>
-      <label class="flex flex-col gap-1 text-sm">Subject
-        <input v-model="draft.subject" :class="inputClass" maxlength="120" required />
-        <span class="text-ink-2">{{ charCount(draft.subject) }}/{{ SUBJECT_MAX }}</span>
-        <span v-if="fieldErrors.subject" class="text-red-500">{{ fieldErrors.subject }}</span>
-      </label>
-      <label class="flex flex-col gap-1 text-sm">Body (plain text)
-        <textarea v-model="draft.body_text" rows="10" maxlength="5000" :class="inputClass"></textarea>
-        <span class="text-ink-2">{{ charCount(draft.body_text) }}/{{ BODY_MAX }}</span>
-        <span v-if="fieldErrors.body_text" class="text-red-500">{{ fieldErrors.body_text }}</span>
-      </label>
-      <div>
-        <p class="text-sm text-ink-2 mb-1">Preview (plain text; an unsubscribe footer is added automatically)</p>
-        <div class="border border-wire-light rounded-md p-3 text-sm bg-canvas break-words" data-testid="preview">
-          <p class="font-semibold">{{ draft.subject }}</p>
-          <p class="mt-2" style="white-space: pre-wrap">{{ draft.body_text }}</p>
+    <UiPanel v-if="draft" :title="draft.id ? 'Edit draft' : 'New announcement'"
+      subtitle="Plain text only. Links are allowed only to approved domains.">
+      <form class="grid grid-cols-1 lg:grid-cols-2 gap-6" novalidate @submit.prevent="saveDraft">
+        <div class="flex flex-col gap-4">
+          <label class="dash-field">Subject
+            <input v-model="draft.subject" :class="inputClass" maxlength="120" required />
+            <span class="text-xs font-normal text-ink-3 self-end">{{ charCount(draft.subject) }}/{{ SUBJECT_MAX }}</span>
+            <span v-if="fieldErrors.subject" class="dash-field-error">{{ fieldErrors.subject }}</span>
+          </label>
+          <label class="dash-field">Body (plain text)
+            <textarea v-model="draft.body_text" rows="10" maxlength="5000" :class="inputClass"></textarea>
+            <span class="text-xs font-normal text-ink-3 self-end">{{ charCount(draft.body_text) }}/{{ BODY_MAX }}</span>
+            <span v-if="fieldErrors.body_text" class="dash-field-error">{{ fieldErrors.body_text }}</span>
+          </label>
+        </div>
+        <div class="flex flex-col gap-2">
+          <p class="dash-field">Preview</p>
+          <div class="dash-email-preview" data-testid="preview">
+            <p class="text-xs text-ink-3">From: CppIndia &lt;noreply@cppindia.co.in&gt;</p>
+            <p class="font-semibold text-ink mt-1 break-words">{{ draft.subject || 'Subject' }}</p>
+            <p class="mt-3 text-sm text-ink break-words" style="white-space: pre-wrap">{{ draft.body_text }}</p>
+            <p class="mt-4 pt-3 border-t border-wire-light text-xs text-ink-3">
+              You are receiving this because you opted in to CppIndia announcements. Unsubscribe
+            </p>
+          </div>
+        </div>
+        <p v-if="formError" class="dash-alert dash-tone--danger lg:col-span-2" role="alert">{{ formError }}</p>
+        <div class="flex flex-wrap gap-2 lg:col-span-2">
+          <button type="button" class="btn btn--primary dash-btn-sm" :disabled="busy || !valid" @click="openSend">
+            <DashIcon name="mail" :size="16" /> Send…
+          </button>
+          <button type="submit" class="btn btn--outline dash-btn-sm" :disabled="busy || !valid">{{ busy ? 'Working…' : 'Save draft' }}</button>
+          <button type="button" class="btn btn--outline dash-btn-sm" :disabled="busy || !valid" @click="sendTest">Send test to myself</button>
+          <button type="button" class="btn btn--outline dash-btn-sm" :disabled="busy" @click="draft = null">Close</button>
+        </div>
+      </form>
+    </UiPanel>
+
+    <UiPanel title="All announcements" flush>
+      <p v-if="loading" class="px-5 py-6 text-sm text-ink-2" role="status">Loading…</p>
+      <EmptyState v-else-if="!items.length" title="No announcements yet" icon="announcements" />
+      <div v-for="a in items" :key="a.id" class="dash-row">
+        <div class="flex items-start gap-3 min-w-0">
+          <span class="dash-stat__icon" :class="a.status === 'sent' ? 'dash-tone--success' : 'dash-tone--info'">
+            <DashIcon :name="a.status === 'sent' ? 'check' : 'announcements'" :size="18" />
+          </span>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-ink break-words">{{ a.subject }}</p>
+            <p class="text-xs text-ink-2 mt-0.5">
+              <template v-if="a.status === 'draft'">Would reach {{ a.recipient_count }} {{ a.recipient_count === 1 ? 'subscriber' : 'subscribers' }} now</template>
+              <template v-else>{{ a.recipient_count }} {{ a.recipient_count === 1 ? 'recipient' : 'recipients' }}</template>
+              <template v-if="a.sent_at"> · sent {{ formatIst(a.sent_at) }}</template>
+              <template v-else> · created {{ formatIst(a.created_at) }}</template>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-4">
+          <StatusBadge :status="a.status" />
+          <button type="button" class="dash-text-btn" @click="open(a)">{{ a.status === 'draft' ? 'Edit' : 'View' }}</button>
         </div>
       </div>
-      <p v-if="formError" class="text-sm text-red-500" role="alert">{{ formError }}</p>
-      <div class="flex flex-wrap gap-3">
-        <button type="submit" class="btn btn--outline" :disabled="busy || !valid">{{ busy ? 'Working…' : 'Save draft' }}</button>
-        <button type="button" class="btn btn--outline" :disabled="busy || !valid" @click="sendTest">Send test to myself</button>
-        <button type="button" class="btn btn--primary" :disabled="busy || !valid" @click="openSend">Send…</button>
-        <button type="button" class="btn btn--outline" :disabled="busy" @click="draft = null">Close</button>
-      </div>
-    </form>
+    </UiPanel>
 
-    <h2 class="text-lg font-semibold mt-8 mb-3">All announcements</h2>
-    <ul class="flex flex-col gap-3">
-      <li v-for="a in items" :key="a.id"
-        class="bg-surface border border-wire-light rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm min-w-0">
-          <p class="font-medium text-ink break-words">{{ a.subject }}</p>
-          <p class="text-ink-2">
-            {{ a.status }}
-            <template v-if="a.status === 'draft'"> · would reach {{ a.recipient_count }} now</template>
-            <template v-else> · {{ a.recipient_count }} recipient(s)</template>
-            <template v-if="a.sent_at"> · sent {{ formatIst(a.sent_at) }}</template>
-            <template v-else> · created {{ formatIst(a.created_at) }}</template>
-          </p>
-        </div>
-        <button type="button" class="btn btn--outline" @click="open(a)">{{ a.status === 'draft' ? 'Edit' : 'View' }}</button>
-      </li>
-    </ul>
-    <p v-if="!loading && !items.length" class="text-sm text-ink-2 mt-2">No announcements yet.</p>
+    <UiPanel v-if="viewing" :title="viewing.subject" :subtitle="`Sent ${formatIst(viewing.sent_at)} to ${viewing.recipient_count} recipients`">
+      <template #actions>
+        <button type="button" class="dash-text-btn" @click="viewing = null">Close</button>
+      </template>
+      <p class="text-sm text-ink break-words" style="white-space: pre-wrap">{{ viewing.body_text }}</p>
+    </UiPanel>
 
     <ConfirmDialog v-if="dialog" title="Send announcement?" confirm-label="Send to everyone" :busy="dialog.busy"
       :confirm-disabled="!isSendConfirmed(dialog.typed)" :error="dialog.error" @confirm="confirmSend" @cancel="dialog = null">
@@ -76,7 +101,12 @@ import { formatIst } from '@/utils/ist'
 import { charCount } from '@/utils/formRules'
 import { isSendConfirmed, recipientsText } from '@/utils/dashboard'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog.vue'
-import { cardClass, errorText, inputClass } from './authUi'
+import PageHeader from '@/components/dashboard/ui/PageHeader.vue'
+import UiPanel from '@/components/dashboard/ui/UiPanel.vue'
+import StatusBadge from '@/components/dashboard/ui/StatusBadge.vue'
+import EmptyState from '@/components/dashboard/ui/EmptyState.vue'
+import DashIcon from '@/components/dashboard/ui/DashIcon.vue'
+import { errorText, inputClass } from './authUi'
 import { splitApiError } from './formErrors'
 
 useHead({ title: 'Announcements | CppIndia', robots: 'noindex' })
@@ -89,6 +119,7 @@ const loading = ref(true)
 const error = ref('')
 const notice = ref('')
 const draft = ref(null)
+const viewing = ref(null)
 const busy = ref(false)
 const formError = ref('')
 const fieldErrors = reactive({})
@@ -117,18 +148,20 @@ async function load() {
 function startNew() {
   clearErrors()
   notice.value = ''
+  viewing.value = null
   draft.value = { id: null, subject: '', body_text: '' }
 }
 
 function open(a) {
   clearErrors()
   notice.value = ''
+  viewing.value = null
   if (a.status === 'draft') {
     draft.value = { id: a.id, subject: a.subject, body_text: a.body_text }
   } else {
-    // sent announcements are read-only: show them in the preview, no actions
+    // sent announcements are read-only: show them below the list, no actions
     draft.value = null
-    notice.value = `"${a.subject}" is ${a.status} and can no longer be edited.`
+    viewing.value = a
   }
 }
 

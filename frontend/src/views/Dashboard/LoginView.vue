@@ -1,7 +1,6 @@
 <template>
-  <div class="max-w-md mx-auto">
-    <h1 class="text-2xl font-semibold mb-6">Staff login</h1>
-    <div :class="cardClass">
+  <div class="w-full flex flex-col items-center">
+    <AuthCard title="Staff login" subtitle="Sign in to manage talks, events and announcements.">
       <p v-if="offline" class="text-sm font-medium text-red-500" role="alert">
         Can't reach the CppIndia server. Please try again shortly.
       </p>
@@ -15,7 +14,7 @@
           <label for="l-password" class="text-sm font-medium text-ink">Password</label>
           <input id="l-password" v-model="password" type="password" required autocomplete="current-password" :class="inputClass" />
         </div>
-        <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
+        <p v-if="error" class="dash-field-error" role="alert">{{ error }}</p>
         <button type="submit" class="btn btn--primary w-full justify-center" :disabled="sending">
           {{ sending ? 'Checking…' : 'Continue' }}
         </button>
@@ -28,13 +27,13 @@
           <input id="l-code" v-model="code" type="text" inputmode="numeric" autocomplete="one-time-code"
             maxlength="6" pattern="[0-9]{6}" required :class="inputClass" />
         </div>
-        <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
+        <p v-if="error" class="dash-field-error" role="alert">{{ error }}</p>
         <button type="submit" class="btn btn--primary w-full justify-center" :disabled="sending">
           {{ sending ? 'Verifying…' : 'Log in' }}
         </button>
         <button type="button" class="text-sm text-secondary" @click="backToPassword">Start over</button>
       </form>
-    </div>
+    </AuthCard>
   </div>
 </template>
 
@@ -45,7 +44,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useHead } from '@/composables/useHead'
 import { ApiError } from '@/services/api'
 import { safeNext } from '@/router/dashboardGuard'
-import { inputClass, cardClass, errorText } from './authUi'
+import { inputClass, errorText } from './authUi'
+import AuthCard from '@/components/dashboard/ui/AuthCard.vue'
 
 useHead({ title: 'Staff login | CppIndia', robots: 'noindex' })
 

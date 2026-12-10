@@ -29,3 +29,9 @@ export function formatIst(iso) {
   const h = t.getUTCHours()
   return `${DAYS[t.getUTCDay()]}, ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()}, ${h % 12 || 12}:${pad(t.getUTCMinutes())} ${h < 12 ? 'AM' : 'PM'} IST`
 }
+
+// "14 Jan 2027": the IST calendar date, for compact tables.
+export function formatIstDate(iso) {
+  const t = istWall(iso)
+  return `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()}`
+}

@@ -1,92 +1,88 @@
 <template>
-  <div class="max-w-6xl">
-    <h1 class="text-2xl font-semibold">Proposals</h1>
+  <div class="dash-page">
+    <PageHeader title="Proposals" subtitle="Talk submissions from the Call for Speakers. Open one to read it, add notes or decide.">
+      <template v-if="canNotify && proposals.length" #actions>
+        <span class="text-sm text-ink-2">{{ selected.length }} selected</span>
+        <button type="button" class="btn btn--primary dash-btn-sm" :disabled="!selected.length || sending" @click="confirming = true">
+          <DashIcon name="mail" :size="16" /> Send decision emails
+        </button>
+      </template>
+    </PageHeader>
 
-    <div class="flex flex-wrap gap-3 mt-4">
-      <label class="flex flex-col gap-1 text-sm text-ink-2">CFP
-        <select v-model="cfp" :class="inputClass" @change="load">
-          <option value="">All CFP calls</option>
-          <option v-for="c in cfpOptions" :key="c.slug" :value="c.slug">{{ c.title }}</option>
-        </select>
-      </label>
-      <label class="flex flex-col gap-1 text-sm text-ink-2">Status
-        <select v-model="status" :class="inputClass" @change="load">
-          <option value="">All statuses</option>
-          <option v-for="s in STATUSES" :key="s.value" :value="s.value">{{ s.label }}</option>
-        </select>
-      </label>
-    </div>
-
-    <p v-if="error" class="text-sm text-red-500 mt-4" role="alert">{{ error }}</p>
-    <p v-if="loading" class="text-sm text-ink-2 mt-4" role="status">Loading…</p>
-    <p v-else-if="!proposals.length && !error" class="text-sm text-ink-2 mt-4">No proposals match.</p>
-
-    <div v-if="canNotify && proposals.length" class="mt-4 flex flex-wrap items-center gap-3">
-      <button type="button" class="btn btn--primary" :disabled="!selected.length || sending" @click="confirming = true">
-        Send decision emails
-      </button>
-      <span class="text-sm text-ink-2">{{ selected.length }} selected</span>
-    </div>
-
-    <div v-if="result" class="mt-4 bg-surface border border-wire-light rounded-xl p-4 text-sm" role="status">
+    <p v-if="error" class="dash-alert dash-tone--danger" role="alert">{{ error }}</p>
+    <div v-if="result" class="dash-alert dash-tone--success" role="status">
       Sent {{ result.sent.length }}, skipped {{ result.skipped.length }}.
     </div>
 
-    <div v-if="proposals.length" class="mt-4 overflow-x-auto">
-      <table class="w-full text-sm text-left">
-        <thead class="text-ink-2">
-          <tr>
-            <th v-if="canNotify" class="p-2"><span class="sr-only">Select</span></th>
-            <th class="p-2">Title</th>
-            <th class="p-2">Speaker</th>
-            <th class="p-2">CFP</th>
-            <th class="p-2">Format</th>
-            <th class="p-2">Level</th>
-            <th class="p-2">Status</th>
-            <th class="p-2">Notes</th>
-            <th class="p-2">Submitted</th>
-            <th class="p-2">Decision email</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="p in proposals" :key="p.id" class="border-t border-wire-light">
-            <td v-if="canNotify" class="p-2">
-              <input v-model="selected" type="checkbox" :value="p.id" :aria-label="`Select ${p.title}`" />
-            </td>
-            <td class="p-2">
-              <RouterLink :to="{ name: 'DashboardProposalDetail', params: { id: p.id } }" class="font-medium text-ink underline">{{ p.title }}</RouterLink>
-            </td>
-            <td class="p-2">{{ p.speaker_name }}</td>
-            <td class="p-2">{{ p.cfp_slug }}</td>
-            <td class="p-2">{{ p.format }}</td>
-            <td class="p-2">{{ p.level }}</td>
-            <td class="p-2">{{ statusLabel(p.status) }}</td>
-            <td class="p-2">{{ p.notes_count }}</td>
-            <td class="p-2">{{ formatIst(p.created_at) }}</td>
-            <td class="p-2">{{ p.decision_notified_at ? `Sent ${formatIst(p.decision_notified_at)}` : '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div v-if="confirming" class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-      role="dialog" aria-modal="true" aria-labelledby="notify-title">
-      <div class="bg-surface rounded-2xl p-6 max-w-md w-full flex flex-col gap-4">
-        <h2 id="notify-title" class="text-lg font-semibold">Send decision emails?</h2>
-        <p class="text-sm">
-          {{ summary.accepted }} accepted and {{ summary.rejected }} rejected
-          {{ summary.accepted + summary.rejected === 1 ? 'speaker' : 'speakers' }} will be emailed.
-          Proposals marked maybe (and any other status) are skipped: {{ summary.skipped }} of your selection.
-        </p>
-        <p class="text-sm text-ink-2">Each decision email is sent once; it cannot be undone.</p>
-        <div class="flex gap-3 justify-end">
-          <button type="button" class="btn btn--outline" @click="confirming = false">Cancel</button>
-          <button type="button" class="btn btn--primary" :disabled="sending || summary.accepted + summary.rejected === 0" @click="notify">
-            {{ sending ? 'Sending…' : 'Send emails' }}
-          </button>
+    <UiPanel flush>
+      <div class="dash-panel__head">
+        <div class="dash-toolbar">
+          <label class="dash-field">CFP call
+            <select v-model="cfp" :class="inputClass" class="sm:w-56" @change="load">
+              <option value="">All CFP calls</option>
+              <option v-for="c in cfpOptions" :key="c.slug" :value="c.slug">{{ c.title }}</option>
+            </select>
+          </label>
+          <label class="dash-field">Status
+            <select v-model="status" :class="inputClass" class="sm:w-44" @change="load">
+              <option value="">All statuses</option>
+              <option v-for="s in STATUSES" :key="s.value" :value="s.value">{{ s.label }}</option>
+            </select>
+          </label>
         </div>
+        <p class="text-sm text-ink-2">{{ proposals.length }} {{ proposals.length === 1 ? 'proposal' : 'proposals' }}</p>
       </div>
-    </div>
+
+      <p v-if="loading" class="px-5 py-6 text-sm text-ink-2" role="status">Loading…</p>
+      <EmptyState v-else-if="!proposals.length && !error" title="No proposals match" text="Try another CFP call or status." icon="proposals" />
+
+      <div v-else-if="proposals.length" class="dash-table-wrap">
+        <table class="dash-table">
+          <thead>
+            <tr>
+              <th v-if="canNotify" class="w-10"><span class="sr-only">Select</span></th>
+              <th>Talk</th>
+              <th>CFP call</th>
+              <th>Format</th>
+              <th>Status</th>
+              <th>Notes</th>
+              <th>Submitted</th>
+              <th>Decision</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in proposals" :key="p.id">
+              <td v-if="canNotify">
+                <input v-model="selected" type="checkbox" :value="p.id" :aria-label="`Select ${p.title}`" />
+              </td>
+              <td class="min-w-[15rem]">
+                <RouterLink :to="{ name: 'DashboardProposalDetail', params: { id: p.id } }" class="dash-link">{{ p.title }}</RouterLink>
+                <p class="text-xs dash-muted mt-0.5">{{ p.speaker_name }} · {{ levelLabel(p.level) }}</p>
+              </td>
+              <td class="dash-muted whitespace-nowrap">{{ cfpTitle(p.cfp_slug) }}</td>
+              <td class="dash-muted whitespace-nowrap">{{ formatLabel(p.format) }}</td>
+              <td><StatusBadge :status="p.status" :label="statusLabel(p.status)" /></td>
+              <td class="dash-muted">{{ p.notes_count }}</td>
+              <td class="dash-muted whitespace-nowrap" :title="formatIst(p.created_at)">{{ formatIstDate(p.created_at) }}</td>
+              <td class="whitespace-nowrap">
+                <span v-if="p.decision_notified_at" :title="formatIst(p.decision_notified_at)"><StatusBadge status="sent" label="Sent" /></span>
+                <span v-else class="dash-muted">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UiPanel>
+
+    <ConfirmDialog v-if="confirming" title="Send decision emails?" confirm-label="Send emails" :busy="sending"
+      :confirm-disabled="summary.accepted + summary.rejected === 0" @cancel="confirming = false" @confirm="notify">
+      <p>
+        {{ summary.accepted }} accepted and {{ summary.rejected }} rejected
+        {{ summary.accepted + summary.rejected === 1 ? 'speaker' : 'speakers' }} will be emailed.
+        Proposals marked maybe (and any other status) are skipped: {{ summary.skipped }} of your selection.
+      </p>
+      <p class="text-ink-2">Each decision email is sent once; it cannot be undone.</p>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -95,9 +91,15 @@ import { ref, computed, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useHead } from '@/composables/useHead'
 import { listProposals, listCfps, notifyProposals } from '@/services/api/dashboard'
-import { formatIst } from '@/utils/ist'
+import { formatIst, formatIstDate } from '@/utils/ist'
 import { summariseNotify } from '@/utils/dashboard'
-import { STATUSES, statusLabel } from './proposalStatus'
+import PageHeader from '@/components/dashboard/ui/PageHeader.vue'
+import UiPanel from '@/components/dashboard/ui/UiPanel.vue'
+import StatusBadge from '@/components/dashboard/ui/StatusBadge.vue'
+import EmptyState from '@/components/dashboard/ui/EmptyState.vue'
+import DashIcon from '@/components/dashboard/ui/DashIcon.vue'
+import ConfirmDialog from '@/components/dashboard/ConfirmDialog.vue'
+import { STATUSES, statusLabel, formatLabel, levelLabel } from './proposalStatus'
 import { errorText, inputClass } from './authUi'
 
 useHead({ title: 'Proposals | CppIndia', robots: 'noindex' })
@@ -123,6 +125,7 @@ const cfpOptions = computed(() =>
 )
 
 const summary = computed(() => summariseNotify(proposals.value, selected.value))
+const cfpTitle = (slug) => cfpOptions.value.find((c) => c.slug === slug)?.title ?? slug
 
 async function load() {
   loading.value = true

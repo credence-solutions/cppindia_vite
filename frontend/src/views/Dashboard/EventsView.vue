@@ -1,88 +1,63 @@
 <template>
-  <div class="max-w-4xl">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold">Events</h1>
-      <button v-if="canManage && !creating" type="button" class="btn btn--primary" @click="creating = true">New event</button>
-    </div>
+  <div class="dash-page">
+    <PageHeader title="Events"
+      subtitle="Every event on the website, from events.json. Open one to set up or manage online registration." />
 
-    <p v-if="error" class="text-sm text-red-500 mt-4" role="alert">{{ error }}</p>
-    <p v-if="loading" class="text-sm text-ink-2 mt-4" role="status">Loading…</p>
+    <p v-if="error" class="dash-alert dash-tone--danger" role="alert">{{ error }}</p>
 
-    <div v-if="creating" class="mt-6">
-      <h2 class="text-lg font-semibold mb-3">New event</h2>
-      <EventForm id-editable cancellable submit-label="Create event" :saving="saving"
-        :field-errors="fieldErrors" :form-error="formError" @submit="create" @cancel="creating = false" />
-    </div>
+    <UiPanel v-if="!loading" :title="`Upcoming (${upcoming.length})`" flush>
+      <EmptyState v-if="!upcoming.length" title="No upcoming events"
+        text="Add the next event to frontend/src/data/events.json and it will appear here." icon="events" />
+      <EventRow v-for="e in upcoming" :key="e.id" :event="e" />
+    </UiPanel>
 
-    <ul class="flex flex-col gap-3 mt-6">
-      <li v-for="e in events" :key="e.id"
-        class="bg-surface border border-wire-light rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm min-w-0">
-          <p class="font-medium text-ink">
-            {{ e.title }}
-            <span v-if="e.is_past" class="ml-2 text-xs px-2 py-0.5 rounded-full border border-wire text-ink-2">Past</span>
-          </p>
-          <p class="text-ink-2">{{ formatIst(e.starts_at) }}</p>
-          <p class="text-ink-2">
-            {{ e.counts.confirmed }} confirmed · {{ e.counts.pending }} pending · {{ e.counts.cancelled }} cancelled
-            <template v-if="e.capacity"> · capacity {{ e.capacity }}</template>
-            · registration {{ e.registration_enabled ? 'open' : 'closed' }}
-          </p>
+    <UiPanel v-if="!loading && past.length" :title="`Past (${past.length})`" flush>
+      <EventRow v-for="e in past" :key="e.id" :event="e" />
+    </UiPanel>
+
+    <p v-if="loading" class="text-sm text-ink-2" role="status">Loading…</p>
+
+    <UiPanel v-if="orphans.length" title="Not on the website"
+      subtitle="Registration settings saved for an id that is not in events.json. Add the event to events.json, or ignore these." flush>
+      <RouterLink v-for="o in orphans" :key="o.id" :to="{ name: 'DashboardEventDetail', params: { id: o.id } }"
+        class="dash-row hover:bg-canvas">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-ink">{{ o.title }}</p>
+          <p class="font-mono text-xs text-ink-3 mt-0.5">{{ o.id }}</p>
         </div>
-        <RouterLink :to="{ name: 'DashboardEventDetail', params: { id: e.id } }" class="btn btn--outline">Open</RouterLink>
-      </li>
-    </ul>
-    <p v-if="!loading && !events.length" class="text-sm text-ink-2 mt-4">No events yet.</p>
+        <StatusBadge status="missing" label="Not in events.json" tone="warning" />
+      </RouterLink>
+    </UiPanel>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
+import { ref, computed, onMounted } from 'vue'
 import { useHead } from '@/composables/useHead'
-import { listEvents, upsertEvent } from '@/services/api/dashboard'
-import { formatIst } from '@/utils/ist'
-import EventForm from '@/components/dashboard/EventForm.vue'
+import { listEvents } from '@/services/api/dashboard'
+import { mergeEventLists, eventDateIso } from '@/utils/eventCatalog'
+import eventsData from '@/data/events.json'
+import EventRow from '@/components/dashboard/EventRow.vue'
+import PageHeader from '@/components/dashboard/ui/PageHeader.vue'
+import UiPanel from '@/components/dashboard/ui/UiPanel.vue'
+import StatusBadge from '@/components/dashboard/ui/StatusBadge.vue'
+import EmptyState from '@/components/dashboard/ui/EmptyState.vue'
 import { errorText } from './authUi'
-import { splitApiError } from './formErrors'
 
 useHead({ title: 'Events | CppIndia', robots: 'noindex' })
 
-const auth = useAuthStore()
-const router = useRouter()
-const canManage = computed(() => auth.can('event.manage'))
-const events = ref([])
+const merged = ref({ events: [], orphans: [] })
 const loading = ref(true)
 const error = ref('')
-const creating = ref(false)
-const saving = ref(false)
-const formError = ref('')
-const fieldErrors = reactive({})
 
-async function create({ id, payload }) {
-  formError.value = ''
-  for (const k of Object.keys(fieldErrors)) delete fieldErrors[k]
-  if (events.value.some((e) => e.id === id)) {
-    formError.value = 'An event with this id already exists. Open it from the list to edit it.'
-    return
-  }
-  saving.value = true
-  try {
-    await upsertEvent(id, payload)
-    await router.push({ name: 'DashboardEventDetail', params: { id } })
-  } catch (e) {
-    const { fields, message } = splitApiError(e)
-    Object.assign(fieldErrors, fields)
-    formError.value = message
-  } finally {
-    saving.value = false
-  }
-}
+const byDate = (a, b) => eventDateIso(a).localeCompare(eventDateIso(b))
+const upcoming = computed(() => merged.value.events.filter((e) => !e.isPast).sort(byDate))
+const past = computed(() => merged.value.events.filter((e) => e.isPast).sort((a, b) => byDate(b, a)))
+const orphans = computed(() => merged.value.orphans)
 
 onMounted(async () => {
   try {
-    events.value = await listEvents()
+    merged.value = mergeEventLists(eventsData, await listEvents())
   } catch (e) {
     error.value = errorText(e)
   } finally {

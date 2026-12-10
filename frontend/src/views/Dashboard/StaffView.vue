@@ -1,60 +1,82 @@
 <template>
-  <div class="max-w-4xl">
-    <h1 class="text-2xl font-semibold">Staff</h1>
-    <p v-if="error" class="text-sm text-red-500 mt-4" role="alert">{{ error }}</p>
-    <p v-if="notice" class="text-sm text-ink mt-4" role="status">{{ notice }}</p>
-    <p v-if="loading" class="text-sm text-ink-2 mt-4" role="status">Loading…</p>
+  <div class="dash-page">
+    <PageHeader title="Staff" subtitle="Admins and moderators who can sign in to this dashboard." />
 
-    <form :class="[cardClass, 'mt-6']" novalidate @submit.prevent="invite">
-      <h2 class="text-lg font-semibold">Invite staff</h2>
-      <label class="flex flex-col gap-1 text-sm">Name
-        <input v-model="form.name" :class="inputClass" maxlength="200" required />
-        <span v-if="fieldErrors.name" class="text-red-500">{{ fieldErrors.name }}</span>
-      </label>
-      <label class="flex flex-col gap-1 text-sm">Email
-        <input v-model="form.email" type="email" :class="inputClass" required />
-        <span v-if="fieldErrors.email" class="text-red-500">{{ fieldErrors.email }}</span>
-      </label>
-      <label class="flex flex-col gap-1 text-sm">Role
-        <select v-model="form.role" :class="inputClass">
-          <option v-for="r in ROLES" :key="r" :value="r">{{ r }}</option>
-        </select>
-        <span v-if="fieldErrors.role" class="text-red-500">{{ fieldErrors.role }}</span>
-      </label>
-      <p v-if="formError" class="text-sm text-red-500" role="alert">{{ formError }}</p>
-      <button type="submit" class="btn btn--primary self-start" :disabled="inviting || !form.name.trim() || !form.email.trim()">
-        {{ inviting ? 'Sending…' : 'Send invite' }}
-      </button>
-    </form>
+    <p v-if="error" class="dash-alert dash-tone--danger" role="alert">{{ error }}</p>
+    <p v-if="notice" class="dash-alert dash-tone--success" role="status">{{ notice }}</p>
 
-    <ul class="flex flex-col gap-3 mt-6">
-      <li v-for="u in staff" :key="u.id" class="bg-surface border border-wire-light rounded-xl p-4 flex flex-col gap-3">
-        <div class="text-sm min-w-0">
-          <p class="font-medium text-ink break-words">
-            {{ u.name }} <span class="text-ink-2 font-normal">· {{ u.email }}</span>
-            <span v-if="isSelf(u)" class="text-ink-2 font-normal">(you)</span>
-          </p>
-          <p class="text-ink-2">
-            {{ u.role }} · {{ u.is_active ? 'active' : 'deactivated' }} ·
-            2FA {{ u.totp_enabled ? 'enabled' : 'not set up' }} ·
-            last login {{ u.last_login_at ? formatIst(u.last_login_at) : 'never' }}
-          </p>
-        </div>
-        <div v-if="!isSelf(u)" class="flex flex-wrap items-center gap-2">
-          <label class="text-sm flex items-center gap-2">Role
-            <select :value="u.role" :class="inputClass" :disabled="busyId === u.id" @change="change(u, { role: $event.target.value })">
-              <option v-for="r in ROLES" :key="r" :value="r">{{ r }}</option>
-            </select>
-          </label>
-          <button type="button" class="btn btn--outline" :disabled="busyId === u.id"
-            @click="u.is_active ? (dialog = { kind: 'deactivate', user: u }) : change(u, { is_active: true })">
-            {{ u.is_active ? 'Deactivate' : 'Activate' }}
-          </button>
-          <button type="button" class="btn btn--outline" :disabled="busyId === u.id" @click="dialog = { kind: 'reset2fa', user: u }">Reset 2FA</button>
-        </div>
-        <p v-if="rowErrors[u.id]" class="text-sm text-red-500" role="alert">{{ rowErrors[u.id] }}</p>
-      </li>
-    </ul>
+    <UiPanel title="Invite a team member" subtitle="They get an email with a link to set their password.">
+      <form class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_10rem_auto] gap-4 items-start" novalidate @submit.prevent="invite">
+        <label class="dash-field">Name
+          <input v-model="form.name" :class="inputClass" maxlength="200" required />
+          <span v-if="fieldErrors.name" class="dash-field-error">{{ fieldErrors.name }}</span>
+        </label>
+        <label class="dash-field">Email
+          <input v-model="form.email" type="email" :class="inputClass" required />
+          <span v-if="fieldErrors.email" class="dash-field-error">{{ fieldErrors.email }}</span>
+        </label>
+        <label class="dash-field">Role
+          <select v-model="form.role" :class="inputClass">
+            <option v-for="r in ROLES" :key="r" :value="r">{{ roleLabel(r) }}</option>
+          </select>
+          <span v-if="fieldErrors.role" class="dash-field-error">{{ fieldErrors.role }}</span>
+        </label>
+        <button type="submit" class="btn btn--primary dash-btn-sm sm:mt-[1.6rem] justify-center"
+          :disabled="inviting || !form.name.trim() || !form.email.trim()">
+          <DashIcon name="mail" :size="16" /> {{ inviting ? 'Sending…' : 'Send invite' }}
+        </button>
+        <p v-if="formError" class="dash-alert dash-tone--danger sm:col-span-4" role="alert">{{ formError }}</p>
+      </form>
+    </UiPanel>
+
+    <UiPanel :title="`Team (${staff.length})`" flush>
+      <p v-if="loading" class="px-5 py-6 text-sm text-ink-2" role="status">Loading…</p>
+      <div v-else class="dash-table-wrap">
+        <table class="dash-table">
+          <thead>
+            <tr><th>Member</th><th>Role</th><th>Status</th><th>Last sign-in</th><th class="text-right">Actions</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="u in staff" :key="u.id">
+              <td class="min-w-[14rem]">
+                <div class="flex items-center gap-3">
+                  <span class="dash-avatar !w-8 !h-8 !text-xs">{{ initials(u.name) }}</span>
+                  <div class="min-w-0">
+                    <p class="font-semibold text-ink break-words">{{ u.name }}
+                      <span v-if="isSelf(u)" class="text-xs font-normal text-ink-3">(you)</span></p>
+                    <p class="text-xs dash-muted break-all">{{ u.email }}</p>
+                  </div>
+                </div>
+                <p v-if="rowErrors[u.id]" class="dash-field-error mt-2" role="alert">{{ rowErrors[u.id] }}</p>
+              </td>
+              <td>
+                <select v-if="!isSelf(u)" :value="u.role" :class="inputClass" class="!py-1.5 !w-36" :aria-label="`Role for ${u.name}`"
+                  :disabled="busyId === u.id" @change="change(u, { role: $event.target.value })">
+                  <option v-for="r in ROLES" :key="r" :value="r">{{ roleLabel(r) }}</option>
+                </select>
+                <StatusBadge v-else :status="u.role" :label="roleLabel(u.role)" :tone="u.role === 'admin' ? 'info' : 'neutral'" />
+              </td>
+              <td>
+                <StatusBadge v-if="!u.is_active" status="deactivated" />
+                <StatusBadge v-else-if="u.invite_pending" status="invited" label="Invite pending" tone="warning" />
+                <StatusBadge v-else status="active" />
+              </td>
+              <td class="dash-muted whitespace-nowrap">{{ u.last_login_at ? formatIst(u.last_login_at) : 'Never' }}</td>
+              <td class="text-right whitespace-nowrap">
+                <div v-if="!isSelf(u)" class="inline-flex items-center gap-4">
+                  <button type="button" class="dash-text-btn" :class="{ 'is-danger': u.is_active }" :disabled="busyId === u.id"
+                    @click="u.is_active ? (dialog = { kind: 'deactivate', user: u }) : change(u, { is_active: true })">
+                    {{ u.is_active ? 'Deactivate' : 'Activate' }}
+                  </button>
+                  <button type="button" class="dash-text-btn" :disabled="busyId === u.id" @click="dialog = { kind: 'reset2fa', user: u }">Reset 2FA</button>
+                </div>
+                <span v-else class="text-xs text-ink-3">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UiPanel>
 
     <ConfirmDialog v-if="dialog?.kind === 'deactivate'" :title="`Deactivate ${dialog.user.name}?`"
       confirm-label="Deactivate" @confirm="confirmDialog" @cancel="dialog = null">
@@ -75,8 +97,15 @@ import { ApiError } from '@/services/api'
 import ConfirmDialog from '@/components/dashboard/ConfirmDialog.vue'
 import { listStaff, inviteStaff, updateStaff, resetStaff2fa } from '@/services/api/dashboard'
 import { formatIst } from '@/utils/ist'
-import { cardClass, errorText, inputClass } from './authUi'
+import PageHeader from '@/components/dashboard/ui/PageHeader.vue'
+import UiPanel from '@/components/dashboard/ui/UiPanel.vue'
+import StatusBadge from '@/components/dashboard/ui/StatusBadge.vue'
+import DashIcon from '@/components/dashboard/ui/DashIcon.vue'
+import { errorText, inputClass } from './authUi'
 import { splitApiError } from './formErrors'
+
+const roleLabel = (r) => (r === 'admin' ? 'Admin' : 'Moderator')
+const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
 
 useHead({ title: 'Staff | CppIndia', robots: 'noindex' })
 

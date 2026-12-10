@@ -1,24 +1,23 @@
 <template>
-  <section>
-    <h2 class="text-lg font-semibold mb-3">Email history</h2>
-    <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
-    <p v-if="loading" class="text-sm text-ink-2" role="status">Loading…</p>
-    <p v-else-if="!rows.length" class="text-sm text-ink-2">No emails sent yet.</p>
-    <ul v-else class="flex flex-col gap-2">
-      <li v-for="r in rows" :key="r.id"
-        class="bg-surface border border-wire-light rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
-        <div class="min-w-0">
-          <p class="font-medium text-ink">{{ r.template }} · {{ r.status }}</p>
-          <p class="text-ink-2">{{ formatIst(r.created_at) }}</p>
-          <p v-if="r.error" class="text-red-500 break-words">{{ r.error }}</p>
-        </div>
-        <button v-if="r.status === 'failed'" type="button" class="btn btn--outline"
+  <UiPanel title="Email history" subtitle="Every email sent about this item" flush>
+    <p v-if="error" class="px-5 py-4 dash-field-error" role="alert">{{ error }}</p>
+    <p v-if="loading" class="px-5 py-6 text-sm text-ink-2" role="status">Loading…</p>
+    <EmptyState v-else-if="!rows.length" title="No emails sent yet" icon="mail" />
+    <div v-for="r in rows" v-else :key="r.id" class="dash-row">
+      <div class="min-w-0 text-sm">
+        <p class="font-medium text-ink">{{ templateName(r.template) }}</p>
+        <p class="text-xs text-ink-2 mt-0.5">{{ formatIst(r.created_at) }}</p>
+        <p v-if="r.error" class="dash-field-error break-words mt-1">{{ r.error }}</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <StatusBadge :status="r.status" />
+        <button v-if="r.status === 'failed'" type="button" class="dash-text-btn"
           :disabled="resending === r.id" @click="resend(r.id)">
           {{ resending === r.id ? 'Resending…' : 'Resend' }}
         </button>
-      </li>
-    </ul>
-  </section>
+      </div>
+    </div>
+  </UiPanel>
 </template>
 
 <script setup>
@@ -26,6 +25,9 @@ import { ref, onMounted } from 'vue'
 import { getEmailLog, resendEmail } from '@/services/api/dashboard'
 import { formatIst } from '@/utils/ist'
 import { errorText } from '@/views/Dashboard/authUi'
+import UiPanel from './ui/UiPanel.vue'
+import StatusBadge from './ui/StatusBadge.vue'
+import EmptyState from './ui/EmptyState.vue'
 
 const props = defineProps({
   relatedType: { type: String, required: true },
@@ -62,4 +64,7 @@ async function resend(id) {
 
 defineExpose({ reload: load })
 onMounted(load)
+
+// verify_proposal -> Verify proposal
+const templateName = (t = '') => (t.charAt(0).toUpperCase() + t.slice(1)).replace(/_/g, ' ')
 </script>

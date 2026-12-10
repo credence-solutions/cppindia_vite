@@ -1,9 +1,11 @@
 import { ApiError } from '@/services/api'
 
-export const inputClass =
-  'px-4 py-3 border border-wire rounded-md font-sans text-sm text-ink bg-canvas placeholder:text-ink-3 focus:outline-none focus:border-secondary focus:ring-2 focus:ring-primary/10 transition-colors'
+// Shared dashboard styles (see src/styles/dashboard.scss).
+export const inputClass = 'dash-input'
 
-export const cardClass = 'bg-surface border border-wire-light rounded-2xl p-5 sm:p-8 flex flex-col gap-4'
+export const labelClass = 'dash-field'
+
+export const cardClass = 'dash-panel dash-panel__body flex flex-col gap-4'
 
 // Maps API failures to the message shown to staff (the API's own wording).
 export function errorText(e) {

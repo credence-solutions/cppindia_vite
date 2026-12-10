@@ -31,7 +31,16 @@ async def test_admin_lists_staff(staff_client):
     r = await admin.get(S)
     assert r.status_code == 200
     row = r.json()[0]
-    assert set(row) == {"id", "email", "name", "role", "is_active", "totp_enabled", "last_login_at"}
+    assert set(row) == {"id", "email", "name", "role", "is_active", "totp_enabled", "invite_pending", "last_login_at"}
+    assert row["invite_pending"] is False
+
+
+async def test_invited_staff_listed_as_invite_pending(staff_client, outbox):
+    admin = await staff_client(Role.admin)
+    r = await admin.post(S, json={"email": "new@x.in", "name": "New Person", "role": "moderator"})
+    assert r.status_code in (200, 201)
+    rows = {u["email"]: u for u in (await admin.get(S)).json()}
+    assert rows["new@x.in"]["invite_pending"] is True
 
 
 async def test_admin_invites_staff_and_email_sent(staff_client, outbox, db_session):

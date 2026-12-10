@@ -1,12 +1,11 @@
 <template>
-  <div class="max-w-md mx-auto">
-    <h1 class="text-2xl font-semibold mb-6">Accept your invite</h1>
-    <div :class="cardClass">
+  <div class="w-full flex flex-col items-center">
+    <AuthCard title="Accept your invite" subtitle="Set up your CppIndia staff account.">
       <p v-if="!token" class="text-sm text-ink-2" role="alert">This link isn't valid.</p>
       <p v-else-if="loading" class="text-sm text-ink-2" role="status">Loading…</p>
-      <p v-else-if="loadError" class="text-sm text-red-500" role="alert">{{ loadError }}</p>
+      <p v-else-if="loadError" class="dash-field-error" role="alert">{{ loadError }}</p>
 
-      <p v-else-if="done" class="text-sm text-green-600" role="status">
+      <p v-else-if="done" class="text-sm text-success" role="status">
         Your account is ready.
         <RouterLink :to="{ name: 'DashboardLogin' }" class="underline">Log in</RouterLink>
       </p>
@@ -40,12 +39,12 @@
           <label for="i-code" class="text-sm font-medium text-ink">6-digit code from the app</label>
           <input id="i-code" v-model="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required :class="inputClass" />
         </div>
-        <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
+        <p v-if="error" class="dash-field-error" role="alert">{{ error }}</p>
         <button type="submit" class="btn btn--primary w-full justify-center" :disabled="sending">
           {{ sending ? 'Saving…' : 'Create my account' }}
         </button>
       </form>
-    </div>
+    </AuthCard>
   </div>
 </template>
 
@@ -54,7 +53,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHead } from '@/composables/useHead'
 import { inviteStart, inviteAccept } from '@/services/api/dashboard'
-import { inputClass, cardClass, errorText } from './authUi'
+import { inputClass, errorText } from './authUi'
+import AuthCard from '@/components/dashboard/ui/AuthCard.vue'
 
 useHead({ title: 'Accept invite | CppIndia', robots: 'noindex' })
 

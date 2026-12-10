@@ -1,9 +1,9 @@
 <template>
-  <div class="max-w-md mx-auto">
-    <h1 class="text-2xl font-semibold mb-6">Reset password</h1>
-    <div :class="cardClass">
+  <div class="w-full flex flex-col items-center">
+    <AuthCard title="Reset password"
+      :subtitle="token ? 'Choose a new password for your account.' : 'We will email you a link to choose a new password.'">
       <template v-if="!token">
-        <p v-if="done" class="text-sm text-green-600" role="status">
+        <p v-if="done" class="text-sm text-success" role="status">
           If that address belongs to a staff account, a reset link is on its way.
         </p>
         <form v-else class="flex flex-col gap-4" novalidate @submit.prevent="request">
@@ -11,7 +11,7 @@
             <label for="r-email" class="text-sm font-medium text-ink">Email</label>
             <input id="r-email" v-model="email" type="email" required autocomplete="username" :class="inputClass" />
           </div>
-          <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
+          <p v-if="error" class="dash-field-error" role="alert">{{ error }}</p>
           <button type="submit" class="btn btn--primary w-full justify-center" :disabled="sending">
             {{ sending ? 'Sending…' : 'Send reset link' }}
           </button>
@@ -19,7 +19,7 @@
       </template>
 
       <template v-else>
-        <p v-if="done" class="text-sm text-green-600" role="status">
+        <p v-if="done" class="text-sm text-success" role="status">
           Password updated.
           <RouterLink :to="{ name: 'DashboardLogin' }" class="underline">Log in</RouterLink>
         </p>
@@ -32,13 +32,13 @@
             <label for="r-confirm" class="text-sm font-medium text-ink">Confirm password</label>
             <input id="r-confirm" v-model="confirm" type="password" required autocomplete="new-password" :class="inputClass" />
           </div>
-          <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
+          <p v-if="error" class="dash-field-error" role="alert">{{ error }}</p>
           <button type="submit" class="btn btn--primary w-full justify-center" :disabled="sending">
             {{ sending ? 'Saving…' : 'Set new password' }}
           </button>
         </form>
       </template>
-    </div>
+    </AuthCard>
   </div>
 </template>
 
@@ -47,7 +47,8 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useHead } from '@/composables/useHead'
 import { resetRequest, resetConfirm } from '@/services/api/dashboard'
-import { inputClass, cardClass, errorText } from './authUi'
+import { inputClass, errorText } from './authUi'
+import AuthCard from '@/components/dashboard/ui/AuthCard.vue'
 
 useHead({ title: 'Reset password | CppIndia', robots: 'noindex' })
 

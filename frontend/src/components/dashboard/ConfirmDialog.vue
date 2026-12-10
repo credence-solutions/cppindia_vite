@@ -1,10 +1,9 @@
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @keydown.esc="$emit('cancel')">
-    <div role="dialog" aria-modal="true" :aria-labelledby="titleId"
-      class="bg-surface border border-wire-light rounded-2xl p-5 sm:p-6 w-full max-w-md flex flex-col gap-4">
-      <h2 :id="titleId" class="text-lg font-semibold">{{ title }}</h2>
-      <div class="text-sm flex flex-col gap-3"><slot /></div>
-      <p v-if="error" class="text-sm text-red-500" role="alert">{{ error }}</p>
+  <div class="dash-dialog-backdrop" @keydown.esc="$emit('cancel')">
+    <div role="dialog" aria-modal="true" :aria-labelledby="titleId" class="dash-dialog">
+      <h2 :id="titleId" class="font-display text-lg font-bold text-ink">{{ title }}</h2>
+      <div class="text-sm text-ink flex flex-col gap-3 leading-relaxed"><slot /></div>
+      <p v-if="error" class="dash-alert dash-tone--danger" role="alert">{{ error }}</p>
       <div class="flex flex-wrap gap-3 justify-end">
         <button type="button" class="btn btn--outline" :disabled="busy" @click="$emit('cancel')">{{ cancelLabel }}</button>
         <button type="button" class="btn btn--primary" :disabled="busy || confirmDisabled" @click="$emit('confirm')">

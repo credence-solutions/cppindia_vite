@@ -27,6 +27,8 @@ def _payload(u: StaffUser) -> dict:
         "role": u.role.value,
         "is_active": u.is_active,
         "totp_enabled": u.totp_enabled,
+        # Invited (or 2FA reset) and no password set yet.
+        "invite_pending": u.password_hash is None,
         "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
     }
 
