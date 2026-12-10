@@ -73,6 +73,10 @@ async function submitPassword() {
   try {
     loginToken.value = await auth.startLogin(email.value.trim(), password.value)
     password.value = ''
+    if (!loginToken.value) {
+      await router.replace(safeNext(route.query.next) || { name: 'DashboardHome' })
+      return
+    }
     step.value = 'code'
   } catch (e) {
     error.value = errorText(e)

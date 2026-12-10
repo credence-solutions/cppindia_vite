@@ -14,16 +14,19 @@
       <form v-else class="flex flex-col gap-4" novalidate @submit.prevent="submit">
         <p class="text-sm text-ink-2">
           Welcome, <span class="font-medium text-ink">{{ info.name }}</span> ({{ info.email }}).
-          Scan the QR code with an authenticator app, then choose a password.
+          <template v-if="info.totp_required">Scan the QR code with an authenticator app, then choose a password.</template>
+          <template v-else>Choose a password for your account.</template>
         </p>
-        <img
-          :src="'data:image/svg+xml;utf8,' + encodeURIComponent(info.totp_qr_svg)"
-          alt="TOTP QR code"
-          class="w-48 h-48 self-center bg-white p-2 rounded-md"
-        />
-        <p class="text-xs text-ink-2 break-all">
-          Can't scan? Enter this key manually: <span class="font-mono text-ink">{{ secret }}</span>
-        </p>
+        <template v-if="info.totp_required">
+          <img
+            :src="'data:image/svg+xml;utf8,' + encodeURIComponent(info.totp_qr_svg)"
+            alt="TOTP QR code"
+            class="w-48 h-48 self-center bg-white p-2 rounded-md"
+          />
+          <p class="text-xs text-ink-2 break-all">
+            Can't scan? Enter this key manually: <span class="font-mono text-ink">{{ secret }}</span>
+          </p>
+        </template>
 
         <div class="flex flex-col gap-2">
           <label for="i-password" class="text-sm font-medium text-ink">Password (at least 12 characters)</label>
@@ -33,7 +36,7 @@
           <label for="i-confirm" class="text-sm font-medium text-ink">Confirm password</label>
           <input id="i-confirm" v-model="confirm" type="password" required autocomplete="new-password" :class="inputClass" />
         </div>
-        <div class="flex flex-col gap-2">
+        <div v-if="info.totp_required" class="flex flex-col gap-2">
           <label for="i-code" class="text-sm font-medium text-ink">6-digit code from the app</label>
           <input id="i-code" v-model="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required :class="inputClass" />
         </div>
@@ -92,7 +95,7 @@ async function submit() {
   error.value = ''
   if (password.value.length < 12) return void (error.value = 'Password must be at least 12 characters.')
   if (password.value !== confirm.value) return void (error.value = 'Passwords do not match.')
-  if (!/^\d{6}$/.test(code.value.trim())) return void (error.value = 'Enter the 6-digit code.')
+  if (info.value.totp_required && !/^\d{6}$/.test(code.value.trim())) return void (error.value = 'Enter the 6-digit code.')
   sending.value = true
   try {
     await inviteAccept(token, password.value, code.value.trim())

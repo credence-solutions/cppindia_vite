@@ -1,1 +1,1 @@
-{"announcements": {"batch_size": 2, "batch_pause_seconds": 0}}
+{"announcements": {"batch_size": 2, "batch_pause_seconds": 0}, "auth": {"require_totp": true}}

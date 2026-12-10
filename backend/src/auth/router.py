@@ -168,12 +168,24 @@ def _locked(user: StaffUser) -> bool:
     return user.locked_until is not None and user.locked_until > _now()
 
 
+def totp_required() -> bool:
+    """Whether staff must use a TOTP code (config `auth.require_totp`)."""
+    return bool(get_config().get("auth.require_totp", True))
+
+
+def _account_ready(user: StaffUser) -> bool:
+    """Finished setting up from the invite: TOTP enrolled, or (2FA off) a password set."""
+    if totp_required():
+        return bool(user.totp_enabled and user.totp_secret)
+    return user.password_hash is not None
+
+
 def _locked_error() -> APIError:
     return APIError(429, "ACCOUNT_LOCKED", "Too many failed attempts. Try again later.")
 
 
 @router.post("/login", dependencies=[Depends(rate_limit("login_per_ip"))])
-async def login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_db)):
+async def login(body: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     email = normalize_email(body.email)
     user = await db.scalar(select(StaffUser).where(StaffUser.email == email))
     bad = APIError(401, *_BAD_CREDENTIALS)
@@ -190,11 +202,13 @@ async def login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_
         await _fail(db, user, "bad_password", request, bad, count=True)
     if not user.is_active:
         await _fail(db, user, "inactive", request, bad)
-    if not user.totp_enabled or not user.totp_secret:
+    if not _account_ready(user):
         await _fail(
             db, user, "not_enrolled", request,
             APIError(403, "TOTP_NOT_ENROLLED", "Finish setting up your account from the invite email."),
         )
+    if not totp_required():
+        return {"step": "done", **await _complete_login(db, user, request, response)}
     expires = int(time.time()) + get_config().get("auth.login_challenge_seconds", 300)
     token = sign_value(str(user.id), secret=get_settings().session_secret, salt=_LOGIN_SALT, expires_at=expires)
     return {"step": "totp", "login_token": token}
@@ -251,6 +265,11 @@ async def login_totp(body: TotpIn, request: Request, response: Response, db: Asy
     valid = await _claim_totp_step(db, user, step)
     if not valid:
         await _fail(db, user, "bad_totp", request, bad_code, count=True)
+    return await _complete_login(db, user, request, response)
+
+
+async def _complete_login(db: AsyncSession, user: StaffUser, request: Request, response: Response) -> dict:
+    """Start a session for a fully authenticated user, set the cookie and audit it."""
     user.failed_logins = 0
     user.locked_until = None
     user.last_login_at = _now()
@@ -275,7 +294,7 @@ class InviteStartIn(BaseModel):
 class InviteAcceptIn(BaseModel):
     token: str
     password: str
-    code: str
+    code: str = ""
 
 
 def _site_url(path: str, raw: str) -> str:
@@ -333,7 +352,7 @@ async def invite_staff(
 async def _invited_user(db: AsyncSession, raw: str) -> StaffUser:
     token, first_use = await use_token(db, raw, purposes={TokenPurpose.staff_invite}, consume=False)
     user = await db.get(StaffUser, token.target_id)
-    if not first_use or user is None or user.totp_enabled:
+    if not first_use or user is None or _account_ready(user):
         raise _invalid_link()
     return user
 
@@ -341,6 +360,8 @@ async def _invited_user(db: AsyncSession, raw: str) -> StaffUser:
 @router.post("/invite/start", dependencies=[Depends(rate_limit("token_endpoints"))])
 async def invite_start(body: InviteStartIn, db: AsyncSession = Depends(get_db)):
     user = await _invited_user(db, body.token)
+    if not totp_required():
+        return {"email": user.email, "name": user.name, "totp_required": False}
     secret: str | None = None
     if user.totp_secret:
         try:
@@ -352,24 +373,27 @@ async def invite_start(body: InviteStartIn, db: AsyncSession = Depends(get_db)):
         user.totp_secret = encrypt_secret(secret)
         await db.commit()
     uri = provisioning_uri(secret, user.email)
-    return {"email": user.email, "name": user.name, "totp_uri": uri, "totp_qr_svg": qr_svg(uri)}
+    return {"email": user.email, "name": user.name, "totp_required": True, "totp_uri": uri, "totp_qr_svg": qr_svg(uri)}
 
 
 @router.post("/invite/accept", status_code=204, dependencies=[Depends(rate_limit("token_endpoints"))])
 async def invite_accept(body: InviteAcceptIn, request: Request, db: AsyncSession = Depends(get_db)):
     user = await _invited_user(db, body.token)
-    if not user.totp_secret:
-        raise _invalid_link()
-    validate_password(body.password)
-    try:
-        secret = decrypt_secret(user.totp_secret)
-    except InvalidToken:
-        logger.error("Cannot decrypt pending TOTP secret for staff user %s", user.id)
-        raise _invalid_link()
-    if not await _claim_totp_step(db, user, totp_step(secret, body.code)):
-        raise APIError(401, "INVALID_CODE", "That code is incorrect.")
+    if totp_required():
+        if not user.totp_secret:
+            raise _invalid_link()
+        validate_password(body.password)
+        try:
+            secret = decrypt_secret(user.totp_secret)
+        except InvalidToken:
+            logger.error("Cannot decrypt pending TOTP secret for staff user %s", user.id)
+            raise _invalid_link()
+        if not await _claim_totp_step(db, user, totp_step(secret, body.code)):
+            raise APIError(401, "INVALID_CODE", "That code is incorrect.")
+        user.totp_enabled = True
+    else:
+        validate_password(body.password)
     user.password_hash = hash_password(body.password)
-    user.totp_enabled = True
     await use_token(db, body.token, purposes={TokenPurpose.staff_invite})
     await record_audit(
         db, action="staff.invite_accepted", staff_user_id=user.id, target_type="staff_user",
@@ -399,7 +423,7 @@ async def password_reset_request(
 ):
     email = normalize_email(body.email)
     user = await db.scalar(select(StaffUser).where(StaffUser.email == email))
-    if user is not None and user.is_active and user.totp_enabled:
+    if user is not None and user.is_active and _account_ready(user):
         await invalidate_tokens(db, target_id=user.id, purpose=TokenPurpose.password_reset)
         hours = get_config().get("tokens.reset_hours", 1)
         raw = await issue_token(

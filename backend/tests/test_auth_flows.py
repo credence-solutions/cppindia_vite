@@ -1,6 +1,7 @@
 import time
 
 import pyotp
+import pytest
 from sqlalchemy import select
 
 from src.audit.models import AuditLog
@@ -10,6 +11,7 @@ from src.auth.router import invite_staff
 from src.auth.sessions import create_session, load_session
 from src.auth.totp import decrypt_secret
 from src.common.tokens import sign_value
+from src.config import get_config
 from src.email.sender import MemoryEmailSender
 from src.settings import get_settings
 from tests.factories import make_staff
@@ -305,3 +307,60 @@ async def test_invite_accept_records_step_so_code_cannot_be_reused_for_login(cli
     tok = (await _login(client, "new@x.in", "a brand new passphrase")).json()["login_token"]
     r = await client.post(f"{A}/totp", json={"login_token": tok, "code": code})
     assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CODE"
+
+
+# ---------------------------------------------------------------- 2FA switched off (auth.require_totp = false)
+
+@pytest.fixture
+def no_totp(monkeypatch):
+    monkeypatch.setitem(get_config()._data["auth"], "require_totp", False)
+
+
+async def test_no_totp_login_is_password_only(client, db_session, no_totp):
+    user, _ = await make_staff(db_session, Role.moderator, email="m@x.in", totp=False)
+    r = await _login(client, "m@x.in")
+    assert r.status_code == 200 and r.json()["step"] == "done"
+    assert "cppindia_session" in r.headers["set-cookie"] and r.json()["user"]["role"] == "moderator"
+    me = await client.get(f"{A}/me")
+    assert me.status_code == 200 and me.json()["csrf_token"] == r.json()["csrf_token"]
+    assert len(await _audits(db_session, "login.success")) == 1
+
+
+async def test_no_totp_still_checks_password_lockout_and_setup(client, db_session, no_totp):
+    await make_staff(db_session, Role.admin, email="a@x.in", totp=False)
+    assert (await _login(client, "a@x.in", "wrong password!")).status_code == 401
+    # invited but never set a password
+    user, _ = await make_staff(db_session, Role.admin, email="b@x.in", totp=False)
+    user.password_hash = None
+    await db_session.flush()
+    assert (await _login(client, "b@x.in")).status_code == 401
+    for _ in range(5):
+        await _login(client, "a@x.in", "wrong password!")
+    assert (await _login(client, "a@x.in")).json()["error"]["code"] == "ACCOUNT_LOCKED"
+
+
+async def test_no_totp_invite_sets_password_only(client, db_session, outbox, no_totp):
+    raw = await _invite(db_session, outbox)
+    r = await client.post(f"{A}/invite/start", json={"token": raw})
+    assert r.status_code == 200 and r.json() == {"email": "new@x.in", "name": "New Person", "totp_required": False}
+    r = await client.post(f"{A}/invite/accept", json={"token": raw, "password": "short"})
+    assert r.status_code == 422
+    r = await client.post(f"{A}/invite/accept", json={"token": raw, "password": "a brand new passphrase"})
+    assert r.status_code == 204
+    user = await db_session.scalar(select(StaffUser).where(StaffUser.email == "new@x.in"))
+    assert user.password_hash and not user.totp_enabled and user.totp_secret is None
+    assert (await client.post(f"{A}/invite/start", json={"token": raw})).status_code == 400
+    assert (await _login(client, "new@x.in", "a brand new passphrase")).json()["step"] == "done"
+
+
+async def test_no_totp_password_reset_works_without_2fa(client, db_session, outbox, no_totp):
+    await make_staff(db_session, Role.admin, email="a@x.in", totp=False)
+    assert (await client.post(f"{A}/password-reset/request", json={"email": "a@x.in"})).status_code == 202
+    assert len(outbox.outbox) == 1
+
+
+async def test_turning_totp_back_on_blocks_password_only_accounts(client, db_session):
+    # Accounts set up while 2FA was off must enrol (admin "Reset 2FA" re-invites them).
+    await make_staff(db_session, Role.admin, email="a@x.in", totp=False)
+    r = await _login(client, "a@x.in")
+    assert r.status_code == 403 and r.json()["error"]["code"] == "TOTP_NOT_ENROLLED"

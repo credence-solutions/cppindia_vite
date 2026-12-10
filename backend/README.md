@@ -1,7 +1,7 @@
 # CppIndia backend (dev)
 
 FastAPI + Postgres + Alembic. Handles event registration, Call for Speakers proposals,
-staff login (password + TOTP), the dashboard API, and email. Local development only for now.
+staff login (password, plus TOTP when switched on), the dashboard API, and email. Local development only for now.
 The design is in `docs/superpowers/specs/2026-12-08-registration-and-cfp-backend-design.md`.
 
 ## First-time setup
@@ -32,7 +32,17 @@ cd frontend && npm run dev               # http://localhost:5173 (proxies /api t
 ```
 
 `create-admin` sends an invite email (read it in Mailpit) and prints the invite link. Open it,
-set a password and scan the QR code with any authenticator app (2FA is required on dev too).
+set a password. While 2FA is switched off (see below) that is all; with it on, you also scan the QR
+code with any authenticator app.
+
+### 2FA switch
+
+Staff 2FA (TOTP codes) is **off for now**: `auth.require_totp` is `false` in `backend/config/default.json`,
+so staff log in with email and password only and invites only ask for a password. To turn it back on, set
+it to `true` and restart the API (`$DC restart api`). Accounts set up while it was off have no
+authenticator yet, so they are refused with "Finish setting up your account"; an admin presses
+**Reset 2FA** on the Staff page to send them a new invite. The test suite always runs with 2FA on
+(`config/test.json`).
 
 Other CLI commands:
 

@@ -29,16 +29,25 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  function setSession(res) {
+    user.value = res.user
+    csrfToken.value = res.csrf_token
+    loaded.value = true
+  }
+
+  // Returns the login token for the 2FA step, or null when the server logged us in
+  // straight away (2FA switched off with `auth.require_totp`).
   async function startLogin(email, password) {
     const res = await api.post('/auth/login', { email, password })
+    if (res.step === 'done') {
+      setSession(res)
+      return null
+    }
     return res.login_token
   }
 
   async function completeTotp(loginToken, code) {
-    const res = await api.post('/auth/totp', { login_token: loginToken, code })
-    user.value = res.user
-    csrfToken.value = res.csrf_token
-    loaded.value = true
+    setSession(await api.post('/auth/totp', { login_token: loginToken, code }))
   }
 
   async function logout() {
