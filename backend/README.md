@@ -84,6 +84,3 @@ Check the subpath build still works with `VITE_BASE_PATH=/cppindia_vite/ npm run
 
 - `npm run lint` fails on `main` already (no `frontend/.gitignore` for `--ignore-path`, and
   `@rushstack/eslint-patch` cannot be loaded). Not caused by the backend work.
-- The `List-Unsubscribe` header on announcement emails is emitted as an RFC 2047 encoded-word
-  (`=?utf-8?q?...?=`), which email clients do not parse, so their one-click unsubscribe button may
-  not work. The endpoint itself is fine. To be fixed in the final review round.

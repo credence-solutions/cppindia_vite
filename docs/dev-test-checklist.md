@@ -61,7 +61,7 @@ Legend: `[x]` passed, `[ ]` not run or failed (reason given).
 ## Flow 4: Unsubscribe
 
 - [x] Announcement email has footer unsubscribe link and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (API / Mailpit)
-- [ ] **FAILS, known, fixed in final round:** `List-Unsubscribe` header value is an RFC 2047 encoded-word. Mailpit shows `=?utf-8?q?=3Chttp=3A//localhost=3A5173/api/v1/public/unsub?= =?utf-8?q?scribe/one-click=3Ft=3D...?=` instead of `<http://localhost:5173/api/v1/public/unsubscribe/one-click?t=...>`. Decoded, the URL is correct and works, but clients will not decode it, so their one-click button may not work.
+- [x] `List-Unsubscribe` header is the plain `<http://localhost:5173/api/v1/public/unsubscribe/one-click?t=...>` (raw message in Mailpit, re-checked 2026-12-10 after the fix in `e9506d4`); POSTing that URL returns 200 and sets opt-in false with `changed_via=one_click` (API + DB)
 - [x] `GET /unsubscribe?t=` returns masked address (`t2***@example.com`); bad token gives 400 (API)
 - [x] POST unsubscribe sets opt-in false with `changed_via=unsubscribe_link`; doing it twice is harmless (API + DB)
 - [x] One-click POST (`application/x-www-form-urlencoded`, `List-Unsubscribe=One-Click`, token in query, via the proxy URL from the header) returns 200 with empty body; also 200 with no body and on repeat (API)
@@ -78,7 +78,7 @@ Legend: `[x]` passed, `[ ]` not run or failed (reason given).
 - [x] Send requires typing `SEND` (lowercase refused), shows recipient count, returns 202 (API)
 - [x] Recipients are exactly the opted-in, not-suppressed addresses (3); not-opted-in, suppressed and unsubscribed got nothing (API)
 - [x] Status becomes `sent`, second send refused (`NOT_DRAFT`), audit entry with recipient count (API + DB)
-- [ ] Restart mid-send resumes unsent rows: not exercised (batch size 50, run was 3 recipients); unit only
+- [x] Restart mid-send resumes unsent rows: 302 recipients, API container killed (`docker kill`) after 100 were sent and 202 were still `queued`; on restart the announcement finished as `sent`, `email_log` shows 302 `sent`, Mailpit has 302 messages to 302 distinct addresses, nobody got two (API + DB + Mailpit, 2026-12-10)
 
 ## Edge cases
 
@@ -104,7 +104,7 @@ Legend: `[x]` passed, `[ ]` not run or failed (reason given).
 
 ## Review focus items
 
-- [x] 1. One-click unsubscribe accepts form-encoded `POST` with token in the query and returns 200 (API; the Gmail button itself is manual after going live, and see the header issue above)
+- [x] 1. One-click unsubscribe accepts form-encoded `POST` with token in the query and returns 200 (API; the Gmail button itself is manual after going live)
 - [x] 2. Autofill plus quick click (under 3 seconds): the page shows "Please take a moment and submit again." and not "Check your inbox" (UI)
 - [x] 3. Names in Devanagari, Tamil, accented Latin survive `clean_name` (unit test; `Zoë O'Neil` verified end to end)
 - [x] 4. IST entry from a non-IST browser: `19:00` for 14 Jan 2027 stores `2027-01-14T13:30:00Z` and shows `19:00` (unit tests in `ist.test.js`, including the `TZ=America/New_York` run; UI shows `7:00 PM IST` and an input value of `2027-01-14T19:00`. The walk browser was in IST, so the non-IST case rests on the unit test)
@@ -112,12 +112,12 @@ Legend: `[x]` passed, `[ ]` not run or failed (reason given).
 
 ## Other
 
-- [ ] Forms on a phone over the local network (`npm run dev -- --host`): manual, not run
+- [x] Forms on a phone-sized screen over the local network (`vite --host`, opened at the machine's LAN IP, 390×844 viewport): registration and Call for Speakers layouts fit with no sideways scroll; both forms submit, and the proposal verify link confirms (UI + DB, 2026-12-10). Checked in a desktop browser at phone size, not on a physical phone
 - [ ] Gmail's own unsubscribe button and real mailbox delivery: only after going live
 
 ## Issues found
 
-1. **`List-Unsubscribe` header encoded as RFC 2047 encoded-word** (known, fixed in the final round). See Flow 4.
+1. ~~**`List-Unsubscribe` header encoded as RFC 2047 encoded-word**~~ Fixed in `e9506d4`, re-checked 2026-12-10. See Flow 4.
 2. Minor, no action required: the raw API validation message for an unticked Code of Conduct box is "Input should be True" (the UI shows its own message "You must accept the Code of Conduct.").
 3. Note on test method: `seed-dev` was run once during the walk to check idempotency; it re-wrote the seeded event (`talk-2027-01-14-mahendra-garodi`) and `tech-talks` call to their seed values.
 
@@ -129,3 +129,8 @@ No other failures.
 - `$DC exec api pytest tests/test_database.py -v`: 3 passed (includes Alembic head/base)
 - `cd frontend && npm test`: 57 passed, plus 4 passed in the `TZ=America/New_York` run
 - `cd frontend && npm run build` and `VITE_BASE_PATH=/cppindia_vite/ npm run build`: both succeed
+
+## Verification run (2026-12-10)
+
+- `$DC exec api pytest -q`: 317 passed
+- `cd frontend && npm test`: 65 passed, plus 4 passed in the `TZ=America/New_York` run
